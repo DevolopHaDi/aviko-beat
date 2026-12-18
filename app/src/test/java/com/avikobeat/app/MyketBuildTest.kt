@@ -30,6 +30,12 @@ class MyketBuildTest {
         // 1.5.8: WorkManager (sound analysis) adds no reboot receiver permission either.
         assertFalse("RECEIVE_BOOT_COMPLETED in $asked", "android.permission.RECEIVE_BOOT_COMPLETED" in asked)
         assertTrue("the Myket build measures the songs' sound", com.avikobeat.app.sound.SoundJobs.available)
+        // 2.5.1: no receiver left behind for a broadcast the build can not get.
+        @Suppress("DEPRECATION")
+        val receivers = ctx.packageManager.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.GET_RECEIVERS)
+            .receivers.orEmpty().map { it.name }
+        assertFalse("RescheduleReceiver in $receivers", receivers.any { it.endsWith("RescheduleReceiver") })
+        assertFalse("DiagnosticsReceiver in $receivers", receivers.any { it.endsWith("DiagnosticsReceiver") })
     }
 
     // Myket rule (1.5.8): no link to GitHub, the Telegram bot or channel, or

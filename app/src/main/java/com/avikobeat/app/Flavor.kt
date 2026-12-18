@@ -8,12 +8,10 @@ package com.avikobeat.app
 // by mistake. The GitHub build is unchanged.
 object Flavor {
     const val MYKET = "myket"
-    // 1.5.10: the Cafe Bazaar build is the Myket build under another store name.
-    const val BAZAAR = "bazaar"
 
     // Tests set this to try the Myket rules in the GitHub variant.
     @androidx.annotation.VisibleForTesting
     @Volatile var overrideLocalOnly: Boolean? = null
 
-    val localOnly: Boolean get() = overrideLocalOnly ?: (BuildConfig.STORE == MYKET || BuildConfig.STORE == BAZAAR)
+    val localOnly: Boolean get() = overrideLocalOnly ?: (BuildConfig.STORE == MYKET)
 }

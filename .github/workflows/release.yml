@@ -3,7 +3,8 @@ name: Release build
 # Runs the unit tests and builds signed release APKs of both store builds.
 # On a "v*" tag it publishes a GitHub Release with the GitHub build
 # (armeabi-v7a, arm64-v8a, universal), the Myket build (universal, for
-# uploading to Myket), the Cafe Bazaar build (same code, for Bazaar) and SHA256SUMS. Signing needs these repository secrets:
+# uploading to Myket) and SHA256SUMS. (2.5.1: no Cafe Bazaar build any more.)
+# Signing needs these repository secrets:
 #   NAVA_KEYSTORE_BASE64   base64 of the .jks keystore (base64 -w0 nava.jks)
 #   NAVA_KEYSTORE_PASSWORD keystore password
 #   NAVA_KEY_ALIAS         key alias
@@ -66,12 +67,12 @@ jobs:
             echo "::warning::No NAVA_KEYSTORE_BASE64 secret: APKs will be unsigned (artifacts only)."
           fi
 
-      - name: Iranian mirror setting
+      - name: Catalog server setting
         env:
           NAVA_MIRROR_BASE: ${{ vars.NAVA_MIRROR_BASE }}
         run: |
           if [ -z "$NAVA_MIRROR_BASE" ]; then
-            echo "No NAVA_MIRROR_BASE: the app reads jsDelivr and GitHub only."
+            echo "::warning::No NAVA_MIRROR_BASE: the GitHub build reads the catalog from jsDelivr and GitHub only (songs added through the bot will not show)."
           elif [[ "$NAVA_MIRROR_BASE" != https://* ]]; then
             echo "::error::NAVA_MIRROR_BASE must be an https address (the app ignores anything else)"; exit 1
           elif curl -fsS --max-time 20 -o /dev/null "${NAVA_MIRROR_BASE%/}/catalog/catalog.json"; then
@@ -94,7 +95,7 @@ jobs:
           # Optional Iranian mirror of catalog/ (see mirror-sync.yml); read first when set.
           NAVA_MIRROR_BASE: ${{ vars.NAVA_MIRROR_BASE }}
         # One store at a time: both write the same Room schema file.
-        run: scripts/ci/gradle-retry.sh :app:assembleGithubRelease && scripts/ci/gradle-retry.sh :app:assembleMyketRelease && scripts/ci/gradle-retry.sh :app:assembleBazaarRelease
+        run: scripts/ci/gradle-retry.sh :app:assembleGithubRelease && scripts/ci/gradle-retry.sh :app:assembleMyketRelease
 
       - name: Name and check the APKs
         run: |
@@ -104,13 +105,19 @@ jobs:
           fi
           mkdir -p out
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
-          for pair in github:armeabi-v7a github:arm64-v8a github:universal myket:universal bazaar:universal; do
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          for pair in github:armeabi-v7a github:arm64-v8a github:universal myket:universal; do
             store=${pair%%:*}; abi=${pair#*:}
             f=$(ls app/build/outputs/apk/$store/release/app-$store-$abi-release*.apk | head -1)
             # "-<abi>-release.apk" is what the Telegram bot looks for when it offers
             # the newest version; the Myket APK must not match it.
-            if [ "$store" = myket ] || [ "$store" = bazaar ]; then dest="out/Aviko-Beat-$VERSION-$store.apk"; else dest="out/Aviko-Beat-$VERSION-$abi-release.apk"; fi
+            if [ "$store" = myket ]; then dest="out/Aviko-Beat-$VERSION-$store.apk"; else dest="out/Aviko-Beat-$VERSION-$abi-release.apk"; fi
             cp "$f" "$dest"
+            # The package parser's view (what a phone's installer reads first).
+            badging=$("${BT}aapt2" dump badging "$dest") || { echo "::error::$dest: aapt2 can not parse it"; exit 1; }
+            grep -E "^(package|sdkVersion|targetSdkVersion|native-code):" <<< "$badging"
+            if [ "$store" = myket ] && grep -q "android.permission.INTERNET" <<< "$badging"; then echo "::error::$dest asks for INTERNET"; exit 1; fi
+            "${BT}zipalign" -c -P 16 4 "$dest" || { echo "::error::$dest is not aligned"; exit 1; }
             if [ -n "${NAVA_KEYSTORE_FILE:-}" ]; then
               certs=$("$APKSIGNER" verify --verbose --print-certs "$dest") || { echo "::error::$dest: signature does not verify"; exit 1; }
               echo "$certs" | grep -E 'Verified using|certificate (DN|SHA-256)'
@@ -137,7 +144,6 @@ jobs:
             out/*
             app/build/outputs/mapping/githubRelease/mapping.txt
             app/build/outputs/mapping/myketRelease/mapping.txt
-            app/build/outputs/mapping/bazaarRelease/mapping.txt
 
       - name: GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -151,5 +157,4 @@ jobs:
             out/Aviko-Beat-*-arm64-v8a-release.apk
             out/Aviko-Beat-*-universal-release.apk
             out/Aviko-Beat-*-myket.apk
-            out/Aviko-Beat-*-bazaar.apk
             out/SHA256SUMS

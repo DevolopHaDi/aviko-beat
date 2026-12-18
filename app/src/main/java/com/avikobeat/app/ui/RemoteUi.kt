@@ -218,9 +218,8 @@ fun openLink(ctx: Context, vm: MainViewModel, link: String) {
 // not installed) and never downloads an APK itself.
 fun openUpdate(ctx: Context, cfg: RemoteConfig) {
     if (com.avikobeat.app.catalog.Store.isMarket(BuildConfig.STORE)) {
-        val bazaar = BuildConfig.STORE == com.avikobeat.app.catalog.Store.BAZAAR
-        val details = if (bazaar) com.avikobeat.app.catalog.Store.BAZAAR_DETAILS else com.avikobeat.app.catalog.Store.MYKET_DETAILS
-        val web = if (bazaar) com.avikobeat.app.catalog.Store.BAZAAR_WEB else com.avikobeat.app.catalog.Store.MYKET_WEB
+        val details = com.avikobeat.app.catalog.Store.MYKET_DETAILS
+        val web = com.avikobeat.app.catalog.Store.MYKET_WEB
         val market = Intent(Intent.ACTION_VIEW, Uri.parse(details)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             ctx.startActivity(market)

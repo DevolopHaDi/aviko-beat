@@ -302,6 +302,28 @@ class PlaybackService : MediaSessionService() {
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             AudioEffects.attach(audioSessionId)
         }
+
+        // 2.5.1: the picture inside the playing phone song, as the player read
+        // it, becomes the song's cover in the app too (TrackPicture).
+        override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            adoptTrackPicture(tracks)
+        }
+    }
+
+    private fun adoptTrackPicture(tracks: androidx.media3.common.Tracks) {
+        try {
+        val id = MediaItems.songId(player.currentMediaItem)
+        val song = id?.let { Nava.library.flow.value.byId[it] }
+        val bytes = if (song != null) TrackPicture.find(tracks) else null
+        if (song != null && bytes != null) {
+            scope.launch {
+                val adopted = runCatching { com.avikobeat.app.art.Artwork.adoptPlayerPicture(song, bytes) }.getOrDefault(false)
+                if (adopted && MediaItems.songId(player.currentMediaItem) == song.id) nowArt.refresh()
+            }
+        }
+        } catch (e: Exception) {
+            android.util.Log.w(TAG, "track picture", e)
+        }
     }
 
     private var lastMediaId: String? = null

@@ -28,12 +28,10 @@ object Store {
     const val MYKET = "myket"
     const val MYKET_DETAILS = "myket://details?id=com.avikobeat.app"
     const val MYKET_WEB = "https://myket.ir/app/com.avikobeat.app"
-    const val BAZAAR = "bazaar"
-    const val BAZAAR_DETAILS = "bazaar://details?id=com.avikobeat.app"
-    const val BAZAAR_WEB = "https://cafebazaar.ir/app/com.avikobeat.app"
 
-    // Builds a store updates (Myket, Bazaar): never an APK link.
-    fun isMarket(store: String): Boolean = store == MYKET || store == BAZAAR
+    // The build a store updates (Myket): never an APK link. (2.5.1: the
+    // Cafe Bazaar build is gone.)
+    fun isMarket(store: String): Boolean = store == MYKET
 }
 
 @Immutable

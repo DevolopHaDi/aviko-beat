@@ -59,9 +59,28 @@ jobs:
           fi
       - name: Debug build
         # One store at a time: both write the same Room schema file.
-        run: scripts/ci/gradle-retry.sh :app:assembleGithubDebug && scripts/ci/gradle-retry.sh :app:assembleMyketDebug && scripts/ci/gradle-retry.sh :app:assembleBazaarDebug
+        run: scripts/ci/gradle-retry.sh :app:assembleGithubDebug && scripts/ci/gradle-retry.sh :app:assembleMyketDebug
       - name: Benchmark builds (release code, for the macrobenchmark job)
         run: scripts/ci/gradle-retry.sh :app:assembleGithubBenchmark :benchmark:assembleBenchmark
+      # 2.5.1: the Myket build as it ships (R8, shrunk resources, the release
+      # manifest) signed with this runner's debug key, for the install check
+      # on the emulator. Never published.
+      - name: Myket release-code build (debug-signed)
+        run: |
+          scripts/ci/gradle-retry.sh :app:assembleMyketBenchmark
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          f=app/build/outputs/apk/myket/benchmark/app-myket-universal-benchmark.apk
+          badging=$("${BT}aapt2" dump badging "$f") || { echo "::error::aapt2 can not parse the Myket APK"; exit 1; }
+          grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission|native-code):" <<< "$badging"
+          if grep -q "android.permission.INTERNET" <<< "$badging"; then echo "::error::the Myket build asks for INTERNET"; exit 1; fi
+          sig=$("${BT}apksigner" verify --min-sdk-version 24 -v "$f") || { echo "::error::the Myket APK signature does not verify"; exit 1; }
+          grep -E "Verifies|Verified using v[23] " <<< "$sig"
+      - name: Upload Myket APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: myket-apk
+          path: app/build/outputs/apk/myket/benchmark/app-myket-universal-benchmark.apk
+          if-no-files-found: error
       - name: Upload benchmark APKs
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -97,6 +116,10 @@ jobs:
         with:
           name: debug-apk
           path: apk
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: myket-apk
+          path: myket-apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -115,7 +138,13 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -feature -Vulkan
           # The store screenshots (scripts/ci/store_screens.py) never fail the job.
+          # First the Myket build: the phone's package installer must accept it
+          # (a parse or install failure turns this job red), then it goes.
           script: |
+            out=$(adb install myket-apk/app-myket-universal-benchmark.apk 2>&1); echo "$out"; echo "$out" | grep -q '^Success' || { echo "::error::the Myket APK does not install: $out"; exit 1; }
+            adb shell dumpsys package com.avikobeat.app | grep -E 'versionCode|versionName' | head -2
+            adb shell dumpsys package com.avikobeat.app | grep -q 'android.permission.INTERNET' && { echo "::error::the installed Myket build has INTERNET"; exit 1; } || true
+            adb uninstall com.avikobeat.app
             python3 scripts/ci/smoke.py apk/app-github-universal-debug.apk smoke-out
             python3 scripts/ci/store_screens.py apk/app-github-universal-debug.apk store-screens || echo "::warning::store screenshots incomplete (see store-screens/screens.json)"
       - name: Upload store screenshots

@@ -1,5 +1,7 @@
 # Aviko Beat on Myket (مایکت)
 
+> 2.5.1: Myket is the only store build. The Cafe Bazaar build (1.5.10–2.5) was removed.
+
 Checklist for publishing «اویکو بیت» / Aviko Beat on Myket, the Iranian
 Android store. Rules checked against Myket's documentation in December 2026
 (https://myket.ir/docs/en/publishing-rules/ and

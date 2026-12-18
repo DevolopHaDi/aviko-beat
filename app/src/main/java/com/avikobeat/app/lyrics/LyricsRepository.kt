@@ -14,9 +14,15 @@ import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 
-// Finds a song's lyrics: a file the user picked, an .lrc next to the song,
-// or lyrics inside the file. Nothing is fetched from the internet.
+// Finds a song's lyrics: a file the user picked, then (2.5.1) timed lyrics
+// before plain ones: an .lrc next to the song or timed lyrics inside the file
+// (ID3 SYLT, LRC in USLT/TXXX, Vorbis or MP4 lyrics), then, in the GitHub
+// build only, an online lookup (OnlineLyrics), then plain lyrics from the
+// phone, then plain lyrics found online. The Myket build reads the phone only.
+// Where lyrics came from is never shown.
 class LyricsRepository(private val context: Context) {
+    private val online by lazy { OnlineLyrics(File(context.filesDir, "lyrics-online")) }
+
     // Lyrics or null (none) per song.
     private val cache = LruCache<Long, Result>(40)
 
@@ -24,15 +30,25 @@ class LyricsRepository(private val context: Context) {
 
     suspend fun load(song: Song): Lyrics? {
         cache.get(song.id)?.let { return it.lyrics }
-        val l = withContext(Dispatchers.IO) { find(song) }
-        cache.put(song.id, Result(l))
+        val (l, sure) = withContext(Dispatchers.IO) { find(song) }
+        // A lookup the network broke off is asked again next time.
+        if (sure) cache.put(song.id, Result(l))
         return l
     }
 
-    private suspend fun find(song: Song): Lyrics? {
-        runCatching { Nava.db.dao().lyrics(song.id) }.getOrNull()?.let { LrcParser.parse(it) }?.let { return it }
-        sidecar(song)?.let { LrcParser.parse(it) }?.let { return it }
-        return embedded(song)?.let { LrcParser.parse(it) }
+    // The lyrics, and whether the answer is final for now (false when the
+    // online lookup could not reach the network).
+    private suspend fun find(song: Song): Pair<Lyrics?, Boolean> {
+        // What the user added for this song always wins.
+        runCatching { Nava.db.dao().lyrics(song.id) }.getOrNull()?.let { LrcParser.parse(it) }?.let { return it to true }
+        val phone = listOfNotNull(
+            runCatching { sidecar(song) }.getOrNull()?.let { LrcParser.parse(it) },
+            runCatching { embedded(song) }.getOrNull()?.let { LrcParser.parse(it) },
+        )
+        val asks = !com.avikobeat.app.Flavor.localOnly && phone.none { it is Lyrics.Synced }
+        val web = if (asks) runCatching { online.lookup(song) }.getOrNull() else null
+        val l = LyricsChoice.pick(phone, web?.synced?.let { LrcParser.parse(it) }, web?.plain?.let { LrcParser.parse(it) })
+        return l to (!asks || web != null)
     }
 
     // song.mp3 -> song.lrc (any case), readable where storage access allows it.

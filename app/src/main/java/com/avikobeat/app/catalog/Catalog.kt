@@ -442,37 +442,55 @@ object Mirrors {
     // once a fresh mirror (isFresh) has answered or every mirror has, and
     // later when nothing has come yet: then the first answer after the window
     // gets settleMs more for a newer one. Never longer than limitMs.
+    // 2.5.1: the build's own mirror (NAVA_MIRROR_BASE, the catalog server the
+    // bot adds songs to) is the source of truth when it answers: its answer
+    // wins at once, whatever the others say, and while it has not answered
+    // yet a fresh GitHub answer does not end the wait before windowMs.
     suspend fun <F, T> raceFreshest(
         urls: List<String>, limitMs: Long, windowMs: Long, settleMs: Long,
         fetch: suspend (String) -> F, parse: (F, String) -> T,
         fresh: (String) -> Boolean = ::isFresh,
+        preferred: (String) -> Boolean = ::isOwnMirror,
         isBetter: (T, T) -> Boolean,
     ): Pair<T, String>? {
         if (urls.isEmpty()) return null
-        val answers = kotlinx.coroutines.channels.Channel<Pair<T, String>?>(urls.size)
+        val answers = kotlinx.coroutines.channels.Channel<Pair<String, Pair<T, String>?>>(urls.size)
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
         urls.forEach { u ->
-            scope.launch { answers.send(runCatching { parse(fetch(u), u) }.getOrNull()?.let { it to u }) }
+            scope.launch { answers.send(u to runCatching { parse(fetch(u), u) }.getOrNull()?.let { it to u }) }
         }
         var best: Pair<T, String>? = null
+        var ownPending = urls.count { preferred(it) }
         val start = System.currentTimeMillis()
         var end = start + windowMs
         try {
             repeat(urls.size) {
                 val wait = minOf(start + limitMs, if (best == null) start + limitMs else end) - System.currentTimeMillis()
                 if (wait <= 0) return best
-                val got = kotlinx.coroutines.withTimeoutOrNull(wait) { Box(answers.receive()) } ?: return best
-                val a = got.value ?: return@repeat
+                val got = kotlinx.coroutines.withTimeoutOrNull(wait) { answers.receive() } ?: return best
+                val (from, a) = got
+                val own = preferred(from)
+                if (own) ownPending--
+                if (a == null) {
+                    // The own mirror failed: the others decide, as before.
+                    if (own && ownPending == 0 && best != null && fresh(best!!.second)) return best
+                    return@repeat
+                }
+                if (own) return a
                 val b = best
                 if (b == null || isBetter(a.first, b.first)) best = a
                 if (b == null) end = maxOf(end, System.currentTimeMillis() + settleMs)
-                if (fresh(a.second)) return best
+                if (fresh(a.second) && ownPending == 0) return best
+                if (fresh(a.second)) end = minOf(end, start + windowMs).coerceAtLeast(System.currentTimeMillis())
             }
             return best
         } finally {
             scope.cancel()
         }
     }
+
+    // A url on the build's own mirror (NAVA_MIRROR_BASE); never true without one.
+    fun isOwnMirror(url: String): Boolean = LOCAL?.let { url.startsWith(it) } ?: false
 
     // All mirrors at once; the first good answer wins, in at most limitMs.
     // A filtered host (which often hangs rather than refusing) costs nothing

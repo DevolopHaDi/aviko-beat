@@ -83,7 +83,10 @@ class LocalArt(
 
     companion object {
         // Changes when the file is replaced, moved or re-tagged (size).
-        fun fingerprint(song: Song): String = "v2|${song.id}|${song.path}|${song.sizeBytes}|${song.dateAddedSec}"
+        fun fingerprint(song: Song): String = "${fingerprintPrefix(song.id)}${song.path}|${song.sizeBytes}|${song.dateAddedSec}"
+
+        // The start every fingerprint of this song id has.
+        fun fingerprintPrefix(songId: Long): String = "v2|$songId|"
 
         private val NAMES = listOf("cover", "folder", "front", "album")
         private val EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")

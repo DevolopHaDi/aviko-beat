@@ -166,9 +166,11 @@ object Artwork {
     // so a replaced file is looked at again.
     // noart2.txt since 1.5.8: the 1.5.7 noart.txt also held songs where only
     // MediaStore's thumbnail failed (often only for a moment); it is dropped.
+    // noart3.txt since 2.5.1: marks written by 2.5 and older are dropped once,
+    // so phone songs wrongly remembered as "no picture" are looked at again.
     private val noArtFile by lazy {
-        File(coverDir, "noart.txt").takeIf { it.exists() }?.delete()
-        File(coverDir, "noart2.txt")
+        for (old in listOf("noart.txt", "noart2.txt")) File(coverDir, old).takeIf { it.exists() }?.delete()
+        File(coverDir, "noart3.txt")
     }
     @Volatile private var noArtLoaded = false
 
@@ -207,13 +209,26 @@ object Artwork {
         LocalArt(
             thumbnail = { song, size -> mediaStoreThumb(song, size) },
             retriever = { song ->
-                val r = MediaMetadataRetriever()
-                try {
-                    r.setDataSource(appContext, MediaStoreScanner.songUri(song.id))
-                    r.embeddedPicture
-                } finally {
-                    runCatching { r.release() }
+                // The MediaStore uri first; 2.5.1: then the file's path (some
+                // phones' retrievers fail on the uri but read the file).
+                val viaUri = runCatching {
+                    val r = MediaMetadataRetriever()
+                    try {
+                        r.setDataSource(appContext, MediaStoreScanner.songUri(song.id))
+                        r.embeddedPicture
+                    } finally {
+                        runCatching { r.release() }
+                    }
                 }
+                viaUri.getOrNull() ?: song.path.takeIf { it.isNotBlank() && File(it).canRead() }?.let { path ->
+                    val r = MediaMetadataRetriever()
+                    try {
+                        r.setDataSource(path)
+                        r.embeddedPicture
+                    } finally {
+                        runCatching { r.release() }
+                    }
+                } ?: viaUri.getOrThrow()
             },
             openBytes = { song ->
                 val pfd = appContext.contentResolver.openFileDescriptor(MediaStoreScanner.songUri(song.id), "r")
@@ -509,8 +524,36 @@ object Artwork {
     private fun forget(songId: Long) {
         dropAll("s:$songId")
         noEmbedded -= songId
-        noEmbeddedKeys.removeAll { it.startsWith("$songId:") }
+        // The keys are LocalArt.fingerprint ("v2|<id>|..."); 2.5 looked for
+        // "<id>:" and never cleared one.
+        noEmbeddedKeys.removeAll { it.startsWith(LocalArt.fingerprintPrefix(songId)) }
         tick.value++
+    }
+
+    // 2.5.1: the picture the player read from the playing song's file
+    // (PlaybackService, TrackPicture). Kept as the song's own cover on disk
+    // (the same place a picture read from the file by LocalArt goes), so every
+    // screen shows what the notification shows, decoded once, never looked
+    // up online. Not over a cover the user picked or reported, nor over one
+    // already saved for this file. True when it is new for the screens.
+    suspend fun adoptPlayerPicture(song: Song, bytes: ByteArray): Boolean = withContext(io) {
+        if (!::appContext.isInitialized) return@withContext false
+        if (hasManual(song.id) || embeddedBlocked(song)) return@withContext false
+        val saved = localFile(song)
+        if (saved.exists() && saved.length() > 0) return@withContext false
+        val bmp = decodeBytes(bytes, LOCAL_SIZE) ?: return@withContext false
+        val ok = runCatching {
+            val tmp = File(saved.path + ".tmp")
+            tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            tmp.renameTo(saved)
+        }.getOrDefault(false)
+        if (!ok) return@withContext false
+        // Already drawn from the same file through MediaStore: nothing to redo.
+        val shown = peek("s:${song.id}", 1) != null && !knownWithoutArt(song) && store.cached(trackKey(song.id, song.artist, song.title)) == null
+        if (shown) return@withContext false
+        forget(song.id)
+        coverArrived()
+        true
     }
 
     fun isOnline(): Boolean = !com.avikobeat.app.Flavor.localOnly && runCatching {

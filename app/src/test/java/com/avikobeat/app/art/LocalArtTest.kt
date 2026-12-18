@@ -251,3 +251,13 @@ class LocalArtTest {
         assertEquals(128, b.width)
     }
 }
+
+// 2.5.1: forget() cleared "no picture" marks by "<id>:", which never matched
+// the "v2|<id>|..." fingerprints; the prefix is now shared.
+class LocalArtFingerprintTest {
+    @org.junit.Test fun prefixMatchesFingerprint() {
+        val s = com.avikobeat.app.data.Song(id = 42, title = "t", artist = "a", album = "", albumId = 1, durationMs = 1000, path = "/m/x.mp3")
+        org.junit.Assert.assertTrue(LocalArt.fingerprint(s).startsWith(LocalArt.fingerprintPrefix(42)))
+        org.junit.Assert.assertFalse(LocalArt.fingerprint(s).startsWith(LocalArt.fingerprintPrefix(4)))
+    }
+}

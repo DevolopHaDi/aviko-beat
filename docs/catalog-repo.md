@@ -8,7 +8,7 @@ updates from that repo's releases. Both repos are set at build time:
 |---|---|---|
 | `NAVA_CATALOG_REPO` | `DevolopHaDi/aviko-beat` | `catalog/` on every mirror (jsDelivr hosts, raw.githubusercontent.com, github.com/raw), the cover index, `app-config.json` |
 | `NAVA_RELEASE_REPO` | `DevolopHaDi/aviko-beat` | the only host an update APK link (`update.apkUrl`) may point at |
-| `NAVA_MIRROR_BASE` | empty | optional https mirror inside Iran, tried first |
+| `NAVA_MIRROR_BASE` | `https://aviko-beat.haduproxy.workers.dev` (since 2.5.1) | the catalog server (Cloudflare Worker, `worker/worker.js`; the Telegram bot adds songs there). Read first; its answer wins over the GitHub copies |
 
 Anything that is not `owner/name` falls back to the default
 (`Mirrors.repoOr`). Set them as repository variables and pass them to the

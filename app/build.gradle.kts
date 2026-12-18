@@ -7,8 +7,8 @@ plugins {
     id("io.github.takahirom.roborazzi")
 }
 
-val appVersionName = "2.5"
-val appVersionCode = 17
+val appVersionName = "2.5.1"
+val appVersionCode = 18
 
 // Release key from the environment only (see .github/workflows/release.yml).
 // Without it a release build is left unsigned; there is no fallback key.
@@ -30,7 +30,9 @@ android {
         // only (repo secrets in CI). Empty = Spotify search off.
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"${System.getenv("SPOTIFY_CLIENT_ID").orEmpty()}\"")
         buildConfigField("String", "SPOTIFY_CLIENT_SECRET", "\"${System.getenv("SPOTIFY_CLIENT_SECRET").orEmpty()}\"")
-        // Optional mirror of the repo files inside Iran (https base url), tried first.
+        // The catalog server (https base url serving catalog/catalog.json,
+        // catalog/app-config.json and catalog/media/*): read first, and its
+        // answer wins over the GitHub copies (Mirrors.raceFreshest).
         buildConfigField("String", "NAVA_MIRROR_BASE", "\"${System.getenv("NAVA_MIRROR_BASE").orEmpty()}\"")
         // Public repos for the catalog and for releases ("owner/name"); empty
         // means DevolopHaDi/aviko-beat. See docs/catalog-repo.md.
@@ -60,15 +62,7 @@ android {
             buildConfigField("String", "GH_RAW", "\"\"")
             buildConfigField("String", "GH_API", "\"\"")
         }
-        // 1.5.10: Cafe Bazaar. The same phone-songs-only build as Myket
-        // (src/bazaar is a copy of src/myket: keep the two the same), updated through Bazaar.
-        create("bazaar") {
-            dimension = "store"
-            buildConfigField("String", "STORE", "\"bazaar\"")
-            buildConfigField("String", "GH_WEB", "\"\"")
-            buildConfigField("String", "GH_RAW", "\"\"")
-            buildConfigField("String", "GH_API", "\"\"")
-        }
+        // 2.5.1: the Cafe Bazaar build (1.5.10-2.5) is gone; Myket is the only store build.
     }
 
     signingConfigs {
@@ -207,7 +201,6 @@ dependencies {
     // mixes (sound/SoundJobs in src/myket). The GitHub build has no WorkManager.
     "myketImplementation"("androidx.work:work-runtime:2.11.0")
     "testMyketImplementation"("androidx.work:work-testing:2.11.0")
-    "bazaarImplementation"("androidx.work:work-runtime:2.11.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.18.1")

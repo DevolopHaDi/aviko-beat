@@ -31,3 +31,14 @@ object LyricsRules {
     fun showsAddInEmpty(kind: Kind): Boolean = kind == Kind.PHONE
     fun showsHintInEmpty(kind: Kind): Boolean = kind == Kind.PHONE
 }
+
+// 2.5.1, the owner's rule: timed lyrics are shown (and follow the song)
+// whenever any source has them; plain lyrics only when none has.
+object LyricsChoice {
+    fun pick(phone: List<Lyrics>, webSynced: Lyrics?, webPlain: Lyrics?): Lyrics? =
+        phone.firstOrNull { it is Lyrics.Synced }
+            ?: webSynced?.takeIf { it is Lyrics.Synced }
+            ?: phone.firstOrNull()
+            ?: webSynced
+            ?: webPlain
+}

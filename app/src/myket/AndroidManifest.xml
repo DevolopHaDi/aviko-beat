@@ -8,4 +8,20 @@
          reschedule after a reboot; not needed: the work is scheduled again
          when the app next starts. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
+
+    <application>
+        <!-- 2.5.1: with the permission above gone, WorkManager's reboot
+             receiver (a BOOT_COMPLETED filter the app may no longer receive)
+             and its adb-only diagnostics receiver (guarded by the system DUMP
+             permission) were left in the manifest. Neither is used; both are
+             removed so the Myket manifest declares nothing it can not use.
+             WorkManager tolerates the missing reboot receiver (it only
+             toggles it, inside a try). -->
+        <receiver
+            android:name="androidx.work.impl.background.systemalarm.RescheduleReceiver"
+            tools:node="remove" />
+        <receiver
+            android:name="androidx.work.impl.diagnostics.DiagnosticsReceiver"
+            tools:node="remove" />
+    </application>
 </manifest>

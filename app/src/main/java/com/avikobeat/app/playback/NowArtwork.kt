@@ -70,6 +70,20 @@ class NowArtwork(
         }
     }
 
+    // The playing song got a better cover of its own (2.5.1: the picture the
+    // player read from the file): what the item holds is replaced, from the
+    // phone only.
+    fun refresh() {
+        val index = player.currentMediaItemIndex
+        if (index < 0 || index >= player.mediaItemCount) return
+        job?.cancel()
+        val cur = player.getMediaItemAt(index)
+        if (cur.mediaMetadata.artworkData != null) {
+            player.replaceMediaItem(index, cur.buildUpon().setMediaMetadata(cur.mediaMetadata.buildUpon().setArtworkData(null, null).build()).build())
+        }
+        fill(allowNetwork = false)
+    }
+
     // The song changed: the bytes leave the item that was playing.
     fun drop() {
         val id = artItem ?: return
