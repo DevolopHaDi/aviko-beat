@@ -1,0 +1,118 @@
+package com.avikobeat.app
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import com.avikobeat.app.library.MediaStoreScanner
+import com.avikobeat.app.ui.MainScreen
+import com.avikobeat.app.ui.MainViewModel
+import com.avikobeat.app.ui.NavaTheme
+import com.avikobeat.app.ui.Onboarding
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_OPEN_PLAYER = "open_player"
+        // With EXTRA_OPEN_PLAYER: the player opens on its queue (the lock
+        // screen player's queue button, after the system unlock).
+        const val EXTRA_OPEN_QUEUE = "open_queue"
+    }
+
+    private val vm: MainViewModel by viewModels()
+    private val openPlayer = mutableIntStateOf(0)
+    private val openQueue = mutableIntStateOf(0)
+
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        Nava.library.refresh()
+    }
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(Lang.wrap(base))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+        )
+        super.onCreate(savedInstanceState)
+        // After a process restart the same intent comes back; it was handled then.
+        if (savedInstanceState == null) handle(intent)
+        setContent {
+            val settings by Settings.flow.collectAsState()
+            NavaTheme(settings) {
+                if (!settings.onboarded) {
+                    Onboarding {
+                        Settings.update { it.copy(onboarded = true) }
+                        askPermissions()
+                    }
+                } else {
+                    com.avikobeat.app.ui.RemoteGate(vm) {
+                        MainScreen(
+                            vm,
+                            onGrant = { askPermissions() },
+                            openPlayer = openPlayer.intValue,
+                            openQueue = openQueue.intValue,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Access may have been granted or taken away in the system settings.
+        if (MediaStoreScanner.hasPermission(this) != Nava.library.value.hasPermission) Nava.library.refresh()
+    }
+
+    private fun handle(intent: Intent?) {
+        intent ?: return
+        if (intent.getBooleanExtra(EXTRA_OPEN_QUEUE, false)) openQueue.intValue++
+        else if (intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) openPlayer.intValue++
+    }
+
+    private fun askPermissions() {
+        val list = buildList {
+            add(MediaStoreScanner.audioPermission())
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        permissions.launch(list.toTypedArray())
+    }
+}
+
+// The app's language, chosen in the settings, over the phone's.
+object Lang {
+    fun wrap(base: Context): Context {
+        Settings.init(base)
+        val tag = when (Settings.value.language) {
+            Language.FA -> "fa"
+            Language.EN -> "en"
+            Language.SYSTEM -> return base
+        }
+        val locale = Locale.forLanguageTag(tag)
+        Locale.setDefault(locale)
+        val config = Configuration(base.resources.configuration)
+        config.setLocale(locale)
+        config.setLayoutDirection(locale)
+        return base.createConfigurationContext(config)
+    }
+}

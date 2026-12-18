@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. Likes, playlists, lyrics and settings are backed up;
+     what can be fetched again is not (Auto Backup keeps at most 25 MB per app
+     and backs up nothing at all above that, so downloaded songs and the
+     150 MB of covers would stop the small, precious part from being saved). -->
+<full-backup-content>
+    <exclude domain="file" path="offline/" />
+    <exclude domain="file" path="covers/" />
+    <exclude domain="file" path="catalog/" />
+    <exclude domain="file" path="library.bin" />
+</full-backup-content>

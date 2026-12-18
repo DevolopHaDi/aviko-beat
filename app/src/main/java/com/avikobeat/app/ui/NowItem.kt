@@ -1,0 +1,69 @@
+package com.avikobeat.app.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.res.stringResource
+import com.avikobeat.app.R
+import com.avikobeat.app.data.FilenameParser
+import com.avikobeat.app.data.LibraryGrouping
+import com.avikobeat.app.data.Song
+import com.avikobeat.app.catalog.CatalogItem
+import com.avikobeat.app.playback.MediaItems
+import com.avikobeat.app.playback.PlayerConnection
+import com.avikobeat.app.playback.PlayerUi
+import kotlinx.coroutines.delay
+
+// What plays now, whatever it is: a song on the phone, a Nava song or a link.
+@Immutable
+data class NowItem(
+    val title: String,
+    val subtitle: String,
+    val art: ArtModel,
+    val song: Song? = null,
+    val catalog: CatalogItem? = null,
+) {
+    val key get() = art.key
+}
+
+@Composable
+fun rememberNowItem(ui: PlayerUi, songById: (Long?) -> Song?): NowItem? {
+    val item = ui.current ?: return null
+    val unknown = stringResource(R.string.unknown_artist)
+    return remember(item.mediaId, ui.metaTitle, ui.metaArtist) { nowItemOf(item, songById, unknown) }
+}
+
+fun nowItemOf(item: androidx.media3.common.MediaItem, songById: (Long?) -> Song?, unknown: String): NowItem {
+    val song = songById(MediaItems.songId(item))
+    val cat = MediaItems.catalogItem(item)
+    return when {
+        song != null -> NowItem(song.title, if (LibraryGrouping.isUnknown(song.artist)) unknown else song.artist, ArtModel.OfSong(song), song = song)
+        cat != null -> NowItem(cat.title, cat.artist.ifBlank { unknown }, catalogArt(cat), catalog = cat)
+        else -> NowItem(item.mediaMetadata.title?.toString().orEmpty(), item.mediaMetadata.artist?.toString().orEmpty(), ArtModel.OfName("", item.mediaMetadata.title?.toString().orEmpty()))
+    }
+}
+
+// The playback position, read every frame while playing (the controller
+// works it out locally, so this is cheap) and every half second otherwise.
+@Composable
+fun rememberPosition(player: PlayerConnection, ui: PlayerUi, active: Boolean = true): State<Long> {
+    val pos = remember { mutableLongStateOf(player.positionMs) }
+    LaunchedEffect(ui.isPlaying, ui.current?.mediaId, active) {
+        pos.longValue = player.positionMs
+        if (!active) return@LaunchedEffect
+        if (ui.isPlaying) {
+            while (true) withFrameMillis { pos.longValue = player.positionMs }
+        } else {
+            while (true) {
+                pos.longValue = player.positionMs
+                delay(500)
+            }
+        }
+    }
+    return pos
+}

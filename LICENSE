@@ -1,0 +1,25 @@
+Aviko Beat
+Copyright (c) 2026 Aviko Beat. All rights reserved.
+
+This software, its source code, compiled forms, graphics and other content in
+this repository (except the third-party components listed below) are
+proprietary. No license is granted to copy, modify, merge, publish,
+distribute, sublicense or sell any part of it, in source or binary form,
+without prior written permission from the copyright holder.
+
+Viewing the files in this repository, which is public only so that the song
+catalog and release downloads can be served from it, does not grant any
+license. Installing and using the published app for personal use is
+permitted.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+
+Third-party components keep their own licenses, which this notice does not
+change:
+- Estedad font: SIL Open Font License 1.1 (licenses/Estedad-OFL.txt)
+- AndroidX, Jetpack Compose, Media3, Room, Paging, Kotlin Coroutines, Haze,
+  Material Symbols: Apache License 2.0
+  (app/src/main/assets/licenses/Apache-2.0.txt)
+The app shows these notices under Settings > Licenses.

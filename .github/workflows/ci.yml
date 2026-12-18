@@ -1,0 +1,176 @@
+name: CI
+
+# Every push to a branch and every pull request: unit tests (with the
+# Robolectric screen walk), lint, a debug build, then the debug APK on an
+# Android emulator, where each screen is opened and checked for crashes.
+# Also: macrobenchmarks of the release code on a 32-bit (x86) emulator (not
+# blocking) and store screenshots from the same emulator as the smoke test.
+# The release-size job (armeabi-v7a APK against 1.3.0) was removed at the
+# owner's request; release.yml still builds and signs the release APKs.
+
+on:
+  push:
+    branches: [ '**' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes an older run pointless: it is
+# cancelled (saves the emulator minutes). Runs on main always finish, so
+# every main commit has its own result before a tag.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          cache-read-only: false
+      - name: Install SDK platform 37.2
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0" > /dev/null
+      - name: Unit tests
+        run: scripts/ci/gradle-retry.sh :app:testGithubDebugUnitTest
+      # The Myket build (songs on the phone only, no network permission): its
+      # own variant, only the tests about it.
+      - name: Myket unit tests
+        run: scripts/ci/gradle-retry.sh :app:testMyketDebugUnitTest --tests "com.avikobeat.app.MyketBuildTest" --tests "com.avikobeat.app.MyketFlavorTest" --tests "com.avikobeat.app.data.LocalMixesTest" --tests "com.avikobeat.app.sound.*" --tests "com.avikobeat.app.ui.SoundAndContactRowsTest"
+      - name: Lint
+        run: |
+          scripts/ci/gradle-retry.sh :app:lintGithubDebug
+          f=app/build/reports/lint-results-githubDebug.xml
+          if [ -f "$f" ]; then
+            errors=$(grep -c 'severity="Error"' "$f" || true)
+            fatal=$(grep -c 'severity="Fatal"' "$f" || true)
+            echo "Lint errors: $errors, fatal: $fatal"
+            grep -B1 -A3 'severity="\(Error\|Fatal\)"' "$f" | grep -E 'id=|message=|file=' | head -80 || true
+          fi
+      - name: Debug build
+        # One store at a time: both write the same Room schema file.
+        run: scripts/ci/gradle-retry.sh :app:assembleGithubDebug && scripts/ci/gradle-retry.sh :app:assembleMyketDebug && scripts/ci/gradle-retry.sh :app:assembleBazaarDebug
+      - name: Benchmark builds (release code, for the macrobenchmark job)
+        run: scripts/ci/gradle-retry.sh :app:assembleGithubBenchmark :benchmark:assembleBenchmark
+      - name: Upload benchmark APKs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: benchmark-apks
+          path: |
+            app/build/outputs/apk/github/benchmark/app-github-universal-benchmark.apk
+            benchmark/build/outputs/apk/benchmark/benchmark-benchmark.apk
+          if-no-files-found: error
+      - name: Upload reports and APK
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ci-build
+          path: |
+            app/build/reports/
+            app/build/shots/
+          if-no-files-found: ignore
+      - name: Upload debug APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: debug-apk
+          path: app/build/outputs/apk/github/debug/app-github-universal-debug.apk
+          if-no-files-found: error
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # The APK the build job made on this same commit (no second Gradle run).
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: debug-apk
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # ffmpeg makes the sample MP3s for the store screenshots.
+      - name: ffmpeg
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg)
+      - name: Smoke test on an emulator, then store screenshots
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_4
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -feature -Vulkan
+          # The store screenshots (scripts/ci/store_screens.py) never fail the job.
+          script: |
+            python3 scripts/ci/smoke.py apk/app-github-universal-debug.apk smoke-out
+            python3 scripts/ci/store_screens.py apk/app-github-universal-debug.apk store-screens || echo "::warning::store screenshots incomplete (see store-screens/screens.json)"
+      - name: Upload store screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: store-screens
+          path: store-screens/
+          if-no-files-found: ignore
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: emulator-smoke
+          path: smoke-out/
+          if-no-files-found: ignore
+
+  macrobenchmark:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # Not blocking: on the shared x86 emulator (software rendering, no GPU)
+    # three runs in a row failed in the harness, not the app (uiautomator
+    # StaleObjectException twice, "no renderthread slices in trace" once),
+    # while the smoke test of the same code passed. Results and the profile
+    # are still uploaded; real speed is checked on a device.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: benchmark-apks
+          path: bench-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # x86 (32-bit only) is the closest emulator to the Galaxy A04's
+      # armeabi-v7a; API 30 is the newest image built for it.
+      - name: Macrobenchmark on a 32-bit emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 30
+          arch: x86
+          target: google_apis
+          profile: pixel_4
+          ram-size: 2048M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -feature -Vulkan
+          script: python3 scripts/ci/bench.py bench-apk/app/build/outputs/apk/github/benchmark/app-github-universal-benchmark.apk bench-apk/benchmark/build/outputs/apk/benchmark/benchmark-benchmark.apk bench-out
+      - name: Upload results and generated profile
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: macrobenchmark
+          path: bench-out/
+          if-no-files-found: ignore

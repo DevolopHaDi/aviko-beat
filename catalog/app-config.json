@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "serial": 19,
+  "updated": "2026-12-13T06:13:05Z",
+  "update": {
+    "latestVersionCode": 15,
+    "latestVersionName": "1.5.9",
+    "minVersionCode": 10,
+    "apkUrl": "https://github.com/DevolopHaDi/aviko-beat/releases/download/v1.5.9/Aviko-Beat-1.5.9-universal-release.apk",
+    "notes": ""
+  },
+  "maintenance": {
+    "enabled": false,
+    "message": ""
+  },
+  "killSwitch": {
+    "enabled": false,
+    "message": ""
+  },
+  "flags": {},
+  "defaults": {},
+  "home": {
+    "order": [
+      "featured",
+      "pinned",
+      "mix",
+      "most",
+      "added",
+      "shelves"
+    ]
+  },
+  "mirrors": {
+    "order": [],
+    "disabled": []
+  },
+  "coverSources": {
+    "disabled": []
+  },
+  "messages": [],
+  "changelog": []
+}
