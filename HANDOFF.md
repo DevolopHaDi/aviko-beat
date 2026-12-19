@@ -1,3 +1,95 @@
+# 2.5.2 handoff (online lyrics, Myket online lookups, Worker lookup proxy)
+
+Repo DevolopHaDi/aviko-beat, package com.avikobeat.app, release cert SHA-256 f7ce4378...1961 (since 2.5),
+signing only in release.yml (NAVA_KEYSTORE_*). Author "Aviko Beat <dev@avikobeat.local>". Pushes from the
+sandbox go through the Git Data API (scripts in the sandbox work dir; git push over https may 401).
+
+## Owner decisions this round (19 Dec 2026)
+- Lyrics for phone songs with none of their own (nothing user-written, nothing in the file, no .lrc) are
+  looked up online. Never shown: the source (no credit line, no link). The sources are named only in
+  Settings > About > «اینترنت» / "Internet" (about_network_body, per flavor in src/github/res and src/myket/res).
+- Myket build (supersedes "Myket offline, no INTERNET"): works offline and, when online, looks up covers and
+  lyrics like the GitHub build; toggles on by default. Still no catalog / Worker catalog / remote config /
+  updates / downloads / GitHub or Telegram links. INTERNET and ACCESS_NETWORK_STATE are back in its manifest
+  (RECEIVE_BOOT_COMPLETED still removed).
+- Lookups must work on Iranian domestic internet and with a VPN: raced direct vs our Worker.
+
+## What changed
+- lyrics/OnlineLyrics.kt (rewritten): LRCLIB only. Clashgram / Lastwave Lyrics was checked
+  (https://clashgram.org/docs, API terms 6 Dec 2026: "Wherever you show lyrics from the API, mention Lastwave
+  Lyrics and link to clashgram.org") and NOT used, because the owner forbids any source label.
+  Requests: /api/get (artist, track, album, duration) and /api/search (track, artist) for up to 3 query
+  variants (tags; tags with ZWNJ as space; the file name when the tags look like one, have no artist, or are
+  in the other script, e.g. Persian tags on a Finglish file name), all in parallel; stop at a word-timed
+  match, 600 ms grace after a line-timed one, 7 s cap. Matching: CoverMatch.sameSong (title AND artist after
+  folding ی/ي, ک/ك, ZWNJ, marks, case; Finglish vs Persian through Translit skeletons; remix/live/version
+  words must agree; length within 3 s when both known). Instrumental skipped. Ranking: word-timed (LRCLIB
+  "lyricsfile" YAML, parsed by WordFile, or enhanced LRC) > line-timed > plain; ties: closest length, then
+  source order. Leading credit lines that only repeat artist/title are dropped (Credits). Answers are kept as
+  LRC text (LrcWriter, word stamps <mm:ss.xxx>) in Room.
+  NOTE: the cover code has no Persian->Latin name generator (only skeleton matching), so Finglish queries
+  come from the file name; Persian-only tags with a Persian file name usually find nothing on LRCLIB (its
+  Persian songs are mostly listed in Finglish).
+- db: Room 5 -> 6, table lyrics_lookups (track, text, found, updatedAt); misses retried after 14 days;
+  network failures not kept. The 2.5.1 disk cache dir filesDir/lyrics-online is deleted once.
+  LikesAndLyricsDbTest.updateAddsLyricsLookupsAndKeepsEverything migrates a hand-made v2 database to 6.
+- LyricsRepository.find: user lyrics, then phone (.lrc / embedded); online only through OnlineRule.asks
+  (no user lyrics, no phone lyrics, toggle on). Toggle off: no request, an earlier answer is still shown.
+  LyricsPane reloads on LookupNet.changes (network change) and on the toggle, without blanking what is shown.
+- Settings: lyricsOnline (default true, remote default key "lyricsOnline"); rows «پیدا کردن کاور از اینترنت»
+  and «پیدا کردن متن ترانه از اینترنت» in both builds; «اینترنت» info block under privacy.
+- net/LookupNet.kt: each lookup request goes direct and through https://aviko-beat.haduproxy.workers.dev
+  /proxy/lyrics|cover?u=<url> at once (allow-listed hosts only); first valid answer wins (JSON, image magic
+  bytes, or a clean 404 for lyrics; block pages are not answers); the winning way is kept per network
+  (networkHandle + vpn/wifi) and goes first next time with a 900 ms head start; network changes bump
+  LookupNet.changes. Extra bases from app-config.json "lookupProxies" (GitHub build only). Off in Robolectric.
+  Used by LRCLIB, the iTunes / Deezer / MusicBrainz / WordPress cover searches and online cover picture
+  downloads.
+- net/Http.kt: User-Agent "AvikoBeat/<v> (https://github.com/DevolopHaDi/aviko-beat)" (Myket:
+  "AvikoBeat/<v> (Android; Myket)"); Http.fetch (status + body); Myket guard is now Http.refusedInMyket
+  (jsDelivr, GitHub, Telegram, the mirror base, any workers.dev host except our proxy's /proxy/ paths).
+- Covers in Myket: Artwork / CoverFillJob / PlaybackService no longer skip the network in Myket; CoverFinder
+  leaves out "catalog", "index" and "spotify-link" there (CoverFinder.usable).
+- Covers instantly: the existing memory -> disk -> embedded -> online order, list and queue-neighbour
+  prefetch were already in place; new: Artwork.arrived fires at once for the first arrival (was a 600 ms
+  wait), and a notification that got only the generated cover is upgraded as soon as a real cover is saved
+  (PlaybackService.upgradeGenerated, NowArtwork.replace), while the song is meant to play.
+- worker/worker.js: /proxy/lyrics (lrclib.net) and /proxy/cover (itunes.apple.com, mzstatic.com,
+  api.deezer.com, dzcdn.net, musicbrainz.org, coverartarchive.org, archive.org, wsrv.nl, open.spotify.com,
+  scdn.co, spotifycdn.com, mytehranmusic.com, upmusics.com, melovaz.ir): GET/HEAD only, User-Agent must
+  start with "AvikoBeat/", https only, redirects followed by hand inside the allow-list, 1 MB / 3 MB caps,
+  Cache API (200: 1 day lyrics / 7 days covers; 404: 1 h; errors not cached). Deployed on 19 Dec with the
+  Cloudflare "script content" API (bindings CAT, OWNERS, WEBHOOK_SECRET untouched). iTunes answers 429 to
+  Cloudflare's addresses at times; the direct request still races.
+- CI/release: the Myket APK must now HAVE INTERNET (aapt2 badging, emulator dumpsys, release.yml) and
+  must not have RECEIVE_BOOT_COMPLETED. Myket unit-test step also runs LookupNetTest and lyrics.*.
+- Tests: lyrics/OnlineLyricsTest (real LRCLIB answers saved 19 Dec in test resources fixtures/lyrics:
+  synced over plain, word over line, wrong artist, length > 3 s, Persian letter variants, Finglish file name,
+  remix/instrumental, credit lines, cache 14 days, failures not kept), lyrics/LyricsOwnerRulesTest (user /
+  embedded never overwritten, no source label in the lyrics view or any string except the privacy text),
+  net/LookupNetTest (race, per-network memory, block page, allow-list, Myket refusals, User-Agent),
+  MyketFlavorTest / MyketBuildTest rewritten (INTERNET present, no catalog/Worker catalog URL reachable,
+  no GitHub/Telegram links in strings), VersionTest 2.5.2 / 19.
+- Not done: the optional background lyrics fill on Wi-Fi + charging (lookups happen only when the lyrics
+  pane opens for the playing song).
+
+## Not verified
+- No real phone (Galaxy A04) and no test from Iran: workers.dev and lrclib.net reachability on Iranian
+  networks, the race timing on a slow link, lyrics sync on device.
+
+## Released 2.5.2
+
+- Tag v2.5.2 (annotated, tag object 2263c978036e443b99e4423264ad064c41ba4219) on main c3ac0092119e0800719e27f5505368b6a637a6a7,
+  released 2026-12-19. CI 50446603142 (wip-2.5.2, attempt 2), CI 50449593292 (main) and Release build 50451337195 all green.
+  Release https://github.com/DevolopHaDi/aviko-beat/releases/tag/v2.5.2 (Latest).
+- Assets: arm64-v8a 3017255 B, armeabi-v7a 3012747 B, universal 3113127 B, myket 3146319 B, SHA256SUMS 410 B.
+  SHA256SUMS checked; all four v2+v3 signed with cert f7ce4378...1961; com.avikobeat.app, versionCode 19, versionName 2.5.2,
+  minSdk 24, targetSdk 37. Myket APK has INTERNET and ACCESS_NETWORK_STATE, no RECEIVE_BOOT_COMPLETED
+  (same permission list as the GitHub APKs).
+- catalog/app-config.json on main (commit 25fdae487be2d768570ac88278a2f473fb882324): serial 20, latestVersionName 2.5.2,
+  latestVersionCode 19, apkUrl = v2.5.2 universal APK; minVersionCode (10) and kill switch unchanged. Same file written to
+  Worker KV (namespace cf5829317afc43189a436bb617bdac96, key catalog/app-config.json); the Worker serves it.
+
 ## Released 1.5.9
 
 - Tag v1.5.9 (832883445d9b89022f8e0c840d41a6ced2c1019f) on main c04c2a6db45bf90563609a99c1643f88296af252, released 2026-12-14. CI 49175364724 (wip-1.5.9) and 49177271629 (main), Bot tests 49179481602 and Release build 49179685091 all green.
