@@ -29,6 +29,9 @@ data class AppSettings(
     val bassBoost: Int = 0,
     // Look up missing covers online (only artist and title are sent).
     val onlineCovers: Boolean = true,
+    // 2.5.2: look up lyrics online for phone songs that have none (only
+    // artist, title, album and length are sent).
+    val lyricsOnline: Boolean = true,
     // Calmer motion; also on when the phone's animations are off.
     val reduceMotion: Boolean = false,
     // Covers found online are kept on disk up to this size; the least
@@ -73,6 +76,7 @@ object Settings {
         eqBands = prefs.getString("eqBands", "") ?: "",
         bassBoost = prefs.getInt("bassBoost", 0),
         onlineCovers = prefs.getBoolean("onlineCovers", true),
+        lyricsOnline = prefs.getBoolean("lyricsOnline", true),
         reduceMotion = prefs.getBoolean("reduceMotion", false),
         coverCacheMb = coverCacheMb(prefs.getInt("coverCacheMb", COVER_CACHE_DEFAULT_MB), "coverCacheMb" in prefs.getStringSet("userSet", emptySet()).orEmpty()),
         lockScreenPlayer = prefs.getBoolean("lockScreenPlayer", true),
@@ -104,6 +108,7 @@ object Settings {
                 "artColors" -> (v as? Boolean)?.let { s.copy(artColors = it) } ?: s
                 "haptics" -> (v as? Boolean)?.let { s.copy(haptics = it) } ?: s
                 "onlineCovers" -> (v as? Boolean)?.let { s.copy(onlineCovers = it) } ?: s
+                "lyricsOnline" -> (v as? Boolean)?.let { s.copy(lyricsOnline = it) } ?: s
                 "reduceMotion" -> (v as? Boolean)?.let { s.copy(reduceMotion = it) } ?: s
                 "lockScreenPlayer" -> (v as? Boolean)?.let { s.copy(lockScreenPlayer = it) } ?: s
                 "crossfadeSec" -> (v as? Int)?.let { s.copy(crossfadeSec = it) } ?: s
@@ -120,6 +125,7 @@ object Settings {
         if (a.artColors != b.artColors) add("artColors")
         if (a.haptics != b.haptics) add("haptics")
         if (a.onlineCovers != b.onlineCovers) add("onlineCovers")
+        if (a.lyricsOnline != b.lyricsOnline) add("lyricsOnline")
         if (a.reduceMotion != b.reduceMotion) add("reduceMotion")
         if (a.lockScreenPlayer != b.lockScreenPlayer) add("lockScreenPlayer")
         if (a.coverCacheMb != b.coverCacheMb) add("coverCacheMb")
@@ -142,6 +148,7 @@ object Settings {
             .putString("eqBands", next.eqBands)
             .putInt("bassBoost", next.bassBoost)
             .putBoolean("onlineCovers", next.onlineCovers)
+            .putBoolean("lyricsOnline", next.lyricsOnline)
             .putBoolean("reduceMotion", next.reduceMotion)
             .putInt("coverCacheMb", next.coverCacheMb)
             .putBoolean("lockScreenPlayer", next.lockScreenPlayer)

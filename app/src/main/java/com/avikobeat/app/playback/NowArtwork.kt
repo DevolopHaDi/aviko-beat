@@ -84,6 +84,19 @@ class NowArtwork(
         fill(allowNetwork = false)
     }
 
+    // A better picture for the playing item (2.5.2: a real cover found after
+    // the generated one was shown): put in place of what the item holds.
+    fun replace(mediaId: String, bytes: ByteArray) {
+        val index = player.currentMediaItemIndex
+        if (index < 0 || index >= player.mediaItemCount) return
+        val cur = player.getMediaItemAt(index)
+        if (cur.mediaId != mediaId) return
+        job?.cancel()
+        artItem = mediaId
+        val meta = cur.mediaMetadata.buildUpon().setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
+        player.replaceMediaItem(index, cur.buildUpon().setMediaMetadata(meta).build())
+    }
+
     // The song changed: the bytes leave the item that was playing.
     fun drop() {
         val id = artItem ?: return

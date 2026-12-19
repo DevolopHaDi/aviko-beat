@@ -14,14 +14,27 @@ import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 
-// Finds a song's lyrics: a file the user picked, then (2.5.1) timed lyrics
-// before plain ones: an .lrc next to the song or timed lyrics inside the file
-// (ID3 SYLT, LRC in USLT/TXXX, Vorbis or MP4 lyrics), then, in the GitHub
-// build only, an online lookup (OnlineLyrics), then plain lyrics from the
-// phone, then plain lyrics found online. The Myket build reads the phone only.
-// Where lyrics came from is never shown.
+// Finds a song's lyrics: a file the user picked, then what the phone has
+// (an .lrc next to the song or lyrics inside the file: ID3 SYLT, LRC in
+// USLT/TXXX, Vorbis or MP4 lyrics; timed before plain). Only when the phone
+// has none at all (2.5.2) and "Find lyrics online" is on, an online lookup
+// (OnlineLyrics, both builds since 2.5.2): it never replaces lyrics the user
+// wrote or the file's own. Where lyrics came from is never shown.
 class LyricsRepository(private val context: Context) {
-    private val online by lazy { OnlineLyrics(File(context.filesDir, "lyrics-online")) }
+    private val online by lazy {
+        // The 2.5.1 answers (small files) are dropped once: 2.5.2 asks again
+        // with stricter matching and keeps the answers in the database.
+        runCatching { File(context.filesDir, "lyrics-online").takeIf { it.exists() }?.deleteRecursively() }
+        OnlineLyrics(RoomLyricsCache)
+    }
+
+    private object RoomLyricsCache : LyricsCache {
+        override suspend fun get(track: String): LyricsCache.Record? =
+            Nava.db.dao().lyricsLookup(track)?.let { LyricsCache.Record(it.text, it.found, it.updatedAt) }
+
+        override suspend fun put(track: String, r: LyricsCache.Record) =
+            Nava.db.dao().putLyricsLookup(com.avikobeat.app.db.LyricsLookupEntity(track, r.text, r.found, r.at))
+    }
 
     // Lyrics or null (none) per song.
     private val cache = LruCache<Long, Result>(40)
@@ -31,10 +44,14 @@ class LyricsRepository(private val context: Context) {
     suspend fun load(song: Song): Lyrics? {
         cache.get(song.id)?.let { return it.lyrics }
         val (l, sure) = withContext(Dispatchers.IO) { find(song) }
-        // A lookup the network broke off is asked again next time.
+        // A lookup the network broke off is asked again next time (and on a
+        // network change, see LyricsPane).
         if (sure) cache.put(song.id, Result(l))
         return l
     }
+
+    // Forget the per-song answers that were not final (the toggle changed).
+    fun clearMemory() = cache.evictAll()
 
     // The lyrics, and whether the answer is final for now (false when the
     // online lookup could not reach the network).
@@ -45,10 +62,14 @@ class LyricsRepository(private val context: Context) {
             runCatching { sidecar(song) }.getOrNull()?.let { LrcParser.parse(it) },
             runCatching { embedded(song) }.getOrNull()?.let { LrcParser.parse(it) },
         )
-        val asks = !com.avikobeat.app.Flavor.localOnly && phone.none { it is Lyrics.Synced }
-        val web = if (asks) runCatching { online.lookup(song) }.getOrNull() else null
-        val l = LyricsChoice.pick(phone, web?.synced?.let { LrcParser.parse(it) }, web?.plain?.let { LrcParser.parse(it) })
-        return l to (!asks || web != null)
+        // The phone's own lyrics are never replaced by an online answer.
+        if (!OnlineRule.asks(hasUserLyrics = false, phone = phone, toggleOn = true)) return LyricsChoice.pick(phone, null, null) to true
+        if (!OnlineRule.asks(hasUserLyrics = false, phone = phone, toggleOn = com.avikobeat.app.Settings.value.lyricsOnline)) {
+            // Off: nothing goes out; an answer found earlier is still shown.
+            return runCatching { online.cached(song) }.getOrNull()?.lyrics to false
+        }
+        val web = runCatching { online.lookup(song) }.getOrNull()
+        return web?.lyrics to (web != null)
     }
 
     // song.mp3 -> song.lrc (any case), readable where storage access allows it.

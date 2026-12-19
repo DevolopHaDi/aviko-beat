@@ -4,6 +4,7 @@ import com.avikobeat.app.Nava
 import com.avikobeat.app.catalog.Mirrors
 import com.avikobeat.app.data.CoverMatch
 import com.avikobeat.app.net.Http
+import com.avikobeat.app.net.LookupNet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -23,6 +24,8 @@ object CoverFinder {
     @Volatile private var indexAt = 0L
 
     private fun coverIndex(): Map<String, String> {
+        // The Myket build reads nothing from the catalog servers (2.5.2).
+        if (com.avikobeat.app.Flavor.localOnly) throw java.io.IOException("no catalog in this build")
         val now = System.currentTimeMillis()
         index?.let { if (now - indexAt < 6 * 3600_000L) return it }
         val got = kotlinx.coroutines.runBlocking { Mirrors.race(Mirrors.COVER_INDEX_URLS, 3500, { Http.text(it, 2 * 1024 * 1024, 2000, 3000) }) { t, _ -> CoverSearchJson.coverIndex(t) } }
@@ -44,7 +47,7 @@ object CoverFinder {
             })
             add(Source("index") { _, _ -> CoverSearchJson.indexCandidates(coverIndex()) })
             CoverSearchJson.wordpressSites.forEach { host ->
-                add(Source(host) { a, t -> CoverSearchJson.wordpress(Http.text(CoverSearchJson.wordpressUrl(host, a, t), connectMs = 2000, readMs = 3000), host) })
+                add(Source(host) { a, t -> CoverSearchJson.wordpress(LookupNet.text(LookupNet.Kind.COVER, CoverSearchJson.wordpressUrl(host, a, t)), host) })
             }
             // Spotify: the Web API when the build has credentials, otherwise
             // only Spotify links already known to the catalog or the index.
@@ -55,12 +58,12 @@ object CoverFinder {
                         .map { (k, u) -> Triple(k.substringBefore('|'), k.substringAfter('|'), u) }
                 Spotify.fromLinks(a, t, links)
             })
-            add(Source("musicbrainz") { a, t -> CoverSearchJson.musicBrainz(Http.text(CoverSearchJson.musicBrainzUrl(a, t), connectMs = 2000, readMs = 3000)) })
+            add(Source("musicbrainz") { a, t -> CoverSearchJson.musicBrainz(LookupNet.text(LookupNet.Kind.COVER, CoverSearchJson.musicBrainzUrl(a, t))) })
             add(Source("itunes") { a, t ->
-                CoverSearchJson.itunes(Http.text("https://itunes.apple.com/search?entity=song&limit=10&term=" + URLEncoder.encode("$a $t", "UTF-8"), connectMs = 2000, readMs = 3000))
+                CoverSearchJson.itunes(LookupNet.text(LookupNet.Kind.COVER, "https://itunes.apple.com/search?entity=song&limit=10&term=" + URLEncoder.encode("$a $t", "UTF-8")))
             })
             add(Source("deezer") { a, t ->
-                CoverSearchJson.deezer(Http.text("https://api.deezer.com/search?limit=10&q=" + URLEncoder.encode("$a $t", "UTF-8"), connectMs = 2000, readMs = 3000))
+                CoverSearchJson.deezer(LookupNet.text(LookupNet.Kind.COVER, "https://api.deezer.com/search?limit=10&q=" + URLEncoder.encode("$a $t", "UTF-8")))
             })
         }
     }
@@ -92,12 +95,17 @@ object CoverFinder {
     // The Spotify search only with credentials and while Spotify has not
     // refused it (403 Premium, 429; see Spotify.Backoff). Left out, it
     // neither holds the answer back nor counts as a failed lookup.
+    // The Myket build (2.5.2) looks covers up online too, but never in the
+    // Aviko Beat catalog or the community index (our catalog servers).
+    fun usable(name: String, localOnly: Boolean = com.avikobeat.app.Flavor.localOnly): Boolean =
+        !localOnly || name !in setOf("catalog", "index", "spotify-link")
+
     fun available(name: String, now: Long = System.currentTimeMillis()): Boolean =
         name != "spotify" || Spotify.searchAvailable(now)
 
     suspend fun find(artist: String, title: String, durationSec: Int, album: String): Result {
         val cfg = Nava.config
-        val active = sources.filter { it.name == "catalog" || (cfg.coverSourceOn(group(it.name)) && available(it.name)) }
+        val active = sources.filter { s -> usable(s.name) && (s.name == "catalog" || (cfg.coverSourceOn(group(s.name)) && available(s.name))) }
         val n = active.size
         val done = arrayOfNulls<List<CoverMatch.Candidate>>(n)
         val finished = BooleanArray(n)

@@ -116,7 +116,8 @@ jobs:
             # The package parser's view (what a phone's installer reads first).
             badging=$("${BT}aapt2" dump badging "$dest") || { echo "::error::$dest: aapt2 can not parse it"; exit 1; }
             grep -E "^(package|sdkVersion|targetSdkVersion|native-code):" <<< "$badging"
-            if [ "$store" = myket ] && grep -q "android.permission.INTERNET" <<< "$badging"; then echo "::error::$dest asks for INTERNET"; exit 1; fi
+            # 2.5.2 (owner): the Myket build looks covers and lyrics up online, so it asks for INTERNET.
+            if [ "$store" = myket ] && ! grep -q "android.permission.INTERNET" <<< "$badging"; then echo "::error::$dest has no INTERNET"; exit 1; fi
             "${BT}zipalign" -c -P 16 4 "$dest" || { echo "::error::$dest is not aligned"; exit 1; }
             if [ -n "${NAVA_KEYSTORE_FILE:-}" ]; then
               certs=$("$APKSIGNER" verify --verbose --print-certs "$dest") || { echo "::error::$dest: signature does not verify"; exit 1; }

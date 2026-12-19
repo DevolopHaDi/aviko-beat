@@ -1,21 +1,29 @@
 package com.avikobeat.app.lyrics
 
+import com.avikobeat.app.data.CoverMatch
 import com.avikobeat.app.data.FilenameParser
 import com.avikobeat.app.data.LibraryGrouping
 import com.avikobeat.app.data.Song
+import com.avikobeat.app.data.TextNorm
+import com.avikobeat.app.data.Translit
+import com.avikobeat.app.net.LookupNet
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
-import java.io.IOException
 import java.net.URLEncoder
 
-// 2.5.1: lyrics for phone songs from the internet (GitHub build only; the
-// Myket build never goes online and reads only the file's own lyrics and an
-// .lrc next to it). The source is LRCLIB (lrclib.net, free, no key), which
-// gives timed (LRC) and plain lyrics. Asked only when the phone has no timed
-// lyrics for the song; the answer is kept on disk, so a song is asked about
-// once (a miss again after MISS_DAYS, a network failure on the next play).
-// Where lyrics came from is never shown.
+// Lyrics for phone songs that have none of their own (2.5.1, reworked in
+// 2.5.2; both builds since 2.5.2). Asked only when the song has no lyrics
+// the user wrote, none inside the file and no .lrc next to it, and only
+// while "Find lyrics online" is on. The source is LRCLIB (lrclib.net, free,
+// no account). Clashgram / Lastwave Lyrics was looked at and left out: its
+// API terms ask for a visible credit wherever its lyrics are shown, and the
+// lyrics view shows no source at all (owner's rule).
+// Where lyrics came from is never shown; the sources are named only in the
+// privacy text of Settings.
 
 // The artist and title to ask with, cleaned from the tags (or the file name
 // when the file has none): site names, bitrates, "(Remix)"-style brackets,
@@ -64,145 +72,334 @@ object LyricsQuery {
 
     // At most three tries, best first: the cleaned tags; the same with
     // half-spaces (ZWNJ) as spaces; then the file name's guess when the tags
-    // look like a file name or have no artist.
+    // look like a file name, have no artist, or are in the other script
+    // (Persian tags on a file named in Finglish, or the other way round:
+    // LRCLIB has most Persian songs under Finglish names).
     fun variants(song: Song): List<Query> {
         val out = LinkedHashSet<Query>()
         val tagsAreFileName = FilenameParser.looksLikeFileName(song.title, song.path)
+        var tagScriptPersian: Boolean? = null
         if (!tagsAreFileName) {
             val a = cleanArtist(song.artist)
             val t = cleanTitle(song.title)
             if (a.isNotEmpty() && t.isNotEmpty()) {
                 out += Query(a, t)
+                tagScriptPersian = Translit.isPersian(a + t)
                 if ('\u200C' in a || '\u200C' in t) out += Query(a.replace('\u200C', ' '), t.replace('\u200C', ' '))
             }
         }
-        val name = song.path.ifBlank { song.title }
-        if (name.isNotBlank() && (tagsAreFileName || LibraryGrouping.isUnknown(song.artist) || song.artist.isBlank())) {
+        val name = song.path.substringAfterLast('/').ifBlank { song.title }
+        if (name.isNotBlank()) {
             val g = FilenameParser.parse(name)
             val a = cleanArtist(g.artist)
             val t = cleanTitle(g.title)
-            if (a.isNotEmpty() && t.isNotEmpty()) out += Query(a, t)
+            val otherScript = tagScriptPersian != null && Translit.isPersian(a + t) != tagScriptPersian
+            val useName = tagsAreFileName || LibraryGrouping.isUnknown(song.artist) || song.artist.isBlank() || otherScript
+            if (useName && a.isNotEmpty() && t.isNotEmpty()) out += Query(a, t)
         }
         return out.toList().take(3)
     }
 }
 
-// LRCLIB's answers: /api/get gives one record, /api/search a list.
-object LrclibJson {
-    class Found(val synced: String?, val plain: String?) {
-        val isEmpty get() = synced.isNullOrBlank() && plain.isNullOrBlank()
-    }
-
-    fun record(o: JSONObject): Found {
-        if (o.optBoolean("instrumental", false)) return Found(null, null)
-        fun s(k: String) = o.optString(k, "").takeIf { !o.isNull(k) && it.isNotBlank() }
-        return Found(s("syncedLyrics"), s("plainLyrics"))
-    }
-
-    // The best of a search answer: a duration within 4 s when the song's is
-    // known (others are another version), timed lyrics before plain ones,
-    // then the closest duration.
-    fun best(arr: JSONArray, durationSec: Int): Found? {
-        val list = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
-            .filter { durationSec <= 0 || it.optDouble("duration", 0.0).let { d -> d <= 0 || kotlin.math.abs(d - durationSec) <= 4.0 } }
-            .map { it to record(it) }
-            .filter { !it.second.isEmpty }
-        val pick = list.sortedWith(
-            compareBy<Pair<JSONObject, Found>>({ if (it.second.synced.isNullOrBlank()) 1 else 0 }, { kotlin.math.abs(it.first.optDouble("duration", 0.0) - durationSec) }),
-        ).firstOrNull() ?: return null
-        return pick.second
+// One record of an LRCLIB answer (/api/get gives one, /api/search a list).
+class LyricsCandidate(
+    val artist: String,
+    val title: String,
+    val durationSec: Double,
+    val instrumental: Boolean,
+    val synced: String?,
+    val plain: String?,
+    // LRCLIB's "lyricsfile": line and word times (YAML), when it has them.
+    val wordFile: String?,
+    val source: Int = SOURCE_LRCLIB,
+) {
+    companion object {
+        // Order for a tie (after the length): LRCLIB first.
+        const val SOURCE_LRCLIB = 0
     }
 }
 
-class OnlineLyrics(private val dir: File, private val http: (String) -> Pair<Int, String?> = ::get) {
+object LrclibJson {
+    fun record(o: JSONObject): LyricsCandidate {
+        fun s(k: String) = if (o.isNull(k)) null else o.optString(k, "").takeIf { it.isNotBlank() }
+        return LyricsCandidate(
+            artist = o.optString("artistName", ""),
+            title = o.optString("trackName", o.optString("name", "")),
+            durationSec = o.optDouble("duration", 0.0).let { if (it.isNaN()) 0.0 else it },
+            instrumental = o.optBoolean("instrumental", false),
+            synced = s("syncedLyrics"),
+            plain = s("plainLyrics"),
+            wordFile = s("lyricsfile")?.takeIf { o.optBoolean("hasWordSync", true) },
+        )
+    }
+
+    fun parse(body: String): List<LyricsCandidate> = runCatching {
+        val t = body.trimStart()
+        if (t.startsWith("[")) JSONArray(t).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(::record) } }
+        else listOf(record(JSONObject(t)))
+    }.getOrDefault(emptyList())
+}
+
+// LRCLIB's "lyricsfile" (a small YAML document): lines with start_ms and
+// text, and words with their own start_ms. Read by hand (no YAML library);
+// anything unexpected gives null and the line-timed LRC is used instead.
+object WordFile {
+    private class Item(var text: String? = null, var start: Long? = null)
+
+    fun parse(yaml: String): Lyrics.Synced? = runCatching {
+        val lines = ArrayList<Pair<Item, ArrayList<Item>>>()
+        var inLines = false
+        var line: Pair<Item, ArrayList<Item>>? = null
+        var word: Item? = null
+        for (raw in yaml.replace("\r\n", "\n").split('\n')) {
+            if (raw.isBlank()) continue
+            val indent = raw.length - raw.trimStart().length
+            var body = raw.trim()
+            if (indent == 0 && !body.startsWith("- ")) {
+                inLines = body == "lines:"
+                continue
+            }
+            if (!inLines) continue
+            val item = body.startsWith("- ")
+            if (item) body = body.substring(2).trim()
+            val key = body.substringBefore(':').trim()
+            val value = body.substringAfter(':', "").trim()
+            val target: Item? = when {
+                item && indent == 0 -> Item().also { l -> line = l to ArrayList(); lines += line!!; word = null }
+                item && indent == 2 -> Item().also { w -> word = w; line?.second?.add(w) }
+                !item && indent == 2 -> if (key == "words") null else line?.first
+                !item && indent >= 4 -> word
+                else -> null
+            }
+            if (target == null) continue
+            when (key) {
+                "text" -> target.text = scalar(value)
+                "start_ms" -> target.start = value.toLongOrNull()
+            }
+        }
+        val out = lines.mapNotNull { (l, ws) ->
+            val start = l.start ?: return@mapNotNull null
+            val words = ws.mapNotNull { w -> val s = w.start; val t = w.text; if (s == null || t == null) null else LyricWord(t, s) }
+                .filter { it.text.isNotBlank() }
+            val text = (l.text ?: words.joinToString("") { it.text }).replace(Regex("\\s+"), " ").trim()
+            LyricLine(start, text, words)
+        }.sortedBy { it.timeMs }
+        if (out.isEmpty() || out.none { it.words.isNotEmpty() }) null else Lyrics.Synced(out)
+    }.getOrNull()
+
+    // A YAML scalar: "double quoted" (with escapes), 'single quoted' or plain.
+    fun scalar(v: String): String {
+        if (v.length >= 2 && v.startsWith('\'') && v.endsWith('\'')) return v.substring(1, v.length - 1).replace("''", "'")
+        if (!(v.length >= 2 && v.startsWith('"') && v.endsWith('"'))) return v
+        val s = v.substring(1, v.length - 1)
+        val sb = StringBuilder()
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            if (c != '\\' || i + 1 >= s.length) { sb.append(c); i++; continue }
+            val n = s[i + 1]
+            if (n == 'u' && i + 6 <= s.length) {
+                val code = s.substring(i + 2, i + 6).toIntOrNull(16)
+                if (code != null) { sb.append(code.toChar()); i += 6; continue }
+            }
+            sb.append(
+                when (n) {
+                    'n' -> '\n'
+                    't' -> '\t'
+                    else -> n
+                },
+            )
+            i += 2
+        }
+        return sb.toString()
+    }
+}
+
+// Whether an answer is this song, by the cover rules (CoverMatch): the
+// title AND the artist match after folding Arabic letter forms, half-spaces,
+// marks and case (Finglish against Persian through the consonant skeleton),
+// a remix / live / other version is never the original, and the lengths
+// agree within 3 seconds when both are known.
+object LyricsMatch {
+    fun accepts(song: Song, c: LyricsCandidate): Boolean {
+        val ours = (song.durationMs / 1000).toInt()
+        val theirs = Math.round(c.durationSec).toInt()
+        return LyricsQuery.variants(song).any { q -> CoverMatch.sameSong(q.artist, q.title, ours, c.artist, c.title, theirs) }
+    }
+}
+
+// What a candidate gives, best kind first: word-timed, line-timed, plain.
+object LyricsPick {
+    const val WORDS = 3
+    const val LINES = 2
+    const val PLAIN = 1
+
+    class Picked(val lyrics: Lyrics, val level: Int, val diff: Double, val source: Int)
+
+    fun lyricsOf(c: LyricsCandidate, song: Song): Picked? {
+        if (c.instrumental) return null
+        val diff = if (song.durationMs > 0 && c.durationSec > 0) kotlin.math.abs(c.durationSec - song.durationMs / 1000.0) else 0.0
+        val credits = listOf(song.artist, song.title, c.artist, c.title)
+        c.wordFile?.let { WordFile.parse(it) }?.let { return Picked(Credits.drop(it, credits), WORDS, diff, c.source) }
+        c.synced?.let { LrcParser.parse(it) }?.let { l ->
+            if (l is Lyrics.Synced) {
+                val level = if (l.lines.any { it.words.isNotEmpty() }) WORDS else LINES
+                return Picked(Credits.drop(l, credits), level, diff, c.source)
+            }
+        }
+        val plain = c.plain?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return Picked(Lyrics.Plain(plain), PLAIN, diff, c.source)
+    }
+
+    // Word-timed over line-timed over plain; then the closest length, then
+    // the source order.
+    val order: Comparator<Picked> = compareByDescending<Picked> { it.level }.thenBy { it.diff }.thenBy { it.source }
+
+    fun best(song: Song, candidates: List<LyricsCandidate>): Picked? =
+        candidates.filter { !it.instrumental && LyricsMatch.accepts(song, it) }.mapNotNull { lyricsOf(it, song) }.sortedWith(order).firstOrNull()
+}
+
+// Leading lines that only repeat the artist or the title ("Adele - Hello",
+// "Hello") are credits, not lyrics.
+object Credits {
+    private val filler = setOf("by", "from", "lyrics", "feat", "ft", "and", "از", "با", "متن", "ترانه", "اهنگ")
+
+    fun isCredit(text: String, names: List<String>): Boolean {
+        val words = TextNorm.searchKey(text).split(' ').filter { it.isNotEmpty() }
+        if (words.isEmpty()) return false
+        val known = names.flatMap { TextNorm.searchKey(it).split(' ') }.filter { it.isNotEmpty() }.toSet()
+        if (known.isEmpty()) return false
+        return words.all { w -> w in known || w in filler || known.any { k -> Translit.sameName(w, k) } }
+    }
+
+    fun drop(l: Lyrics.Synced, names: List<String>): Lyrics.Synced {
+        var i = 0
+        while (i < l.lines.size && i < 3 && (l.lines[i].isBreak || isCredit(l.lines[i].text, names))) i++
+        if (i == 0 || i >= l.lines.size) return l
+        return l.copy(lines = l.lines.drop(i))
+    }
+}
+
+// Lyrics back to LRC text for the cache; word times as <mm:ss.xxx>.
+object LrcWriter {
+    private fun stamp(ms: Long): String = "%02d:%02d.%03d".format(ms / 60_000, (ms / 1000) % 60, ms % 1000)
+
+    fun write(l: Lyrics): String = when (l) {
+        is Lyrics.Plain -> l.text
+        is Lyrics.Synced -> l.lines.joinToString("\n") { line ->
+            "[" + stamp(line.timeMs) + "]" +
+                if (line.words.isEmpty()) line.text else line.words.joinToString("") { "<" + stamp(it.startMs) + ">" + it.text }
+        }
+    }
+}
+
+// The kept answers (Room table lyrics_lookups; a map in tests).
+interface LyricsCache {
+    class Record(val text: String?, val found: Boolean, val at: Long)
+    suspend fun get(track: String): Record?
+    suspend fun put(track: String, r: Record)
+}
+
+class OnlineLyrics(
+    private val cache: LyricsCache,
+    private val http: (String) -> Pair<Int, ByteArray?> = ::get,
+) {
+    private val requests = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
     companion object {
         const val BASE = "https://lrclib.net/api"
         const val MISS_DAYS = 14L
+        const val TOTAL_MS = 7_000L
+        // After a line-timed match, how long a word-timed one may still come.
+        const val GRACE_MS = 600L
 
-        // (HTTP status, body) through the app's one network door (Http);
-        // the Myket build fails there at once.
-        fun get(url: String): Pair<Int, String?> {
-            val c = com.avikobeat.app.net.Http.open(url, 4000, 8000)
-            try {
-                val code = c.responseCode
-                if (code !in 200..299) return code to null
-                val bytes = c.inputStream.use { it.readBytes() }
-                if (bytes.size > 1024 * 1024) throw IOException("too big")
-                return code to String(bytes, Charsets.UTF_8)
-            } finally {
-                c.disconnect()
-            }
-        }
+        // (HTTP status, body) raced straight and through the Worker (LookupNet).
+        fun get(url: String): Pair<Int, ByteArray?> =
+            LookupNet.fetch(LookupNet.Kind.LYRICS, url, 1024 * 1024, 4_000, LookupNet::jsonOrMissing).let { it.code to it.body }
 
         private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
-    }
 
-    class Answer(val synced: String?, val plain: String?)
-
-    private fun key(song: Song): String {
-        val k = "${song.artist}|${song.title}|${song.path}|${song.durationMs / 1000}"
-        return java.security.MessageDigest.getInstance("SHA-1").digest(k.toByteArray()).joinToString("") { "%02x".format(it) }
-    }
-
-    // The kept answer, or null when there is none (or an old miss).
-    fun cached(song: Song, now: Long = System.currentTimeMillis()): Answer? = runCatching {
-        val f = File(dir, key(song) + ".json")
-        if (!f.exists()) return@runCatching null
-        val o = JSONObject(f.readText())
-        val synced = o.optString("synced").takeIf { it.isNotBlank() }
-        val plain = o.optString("plain").takeIf { it.isNotBlank() }
-        if (synced == null && plain == null && now - o.optLong("at") > MISS_DAYS * 86_400_000L) null
-        else Answer(synced, plain)
-    }.getOrNull()
-
-    private fun keep(song: Song, a: Answer, now: Long) {
-        runCatching {
-            dir.mkdirs()
-            val tmp = File(dir, key(song) + ".tmp")
-            tmp.writeText(JSONObject().put("synced", a.synced.orEmpty()).put("plain", a.plain.orEmpty()).put("at", now).toString())
-            tmp.renameTo(File(dir, key(song) + ".json"))
+        fun key(song: Song): String {
+            val k = "${song.artist}|${song.title}|${song.path}|${song.durationMs / 1000}"
+            return "lrc:" + java.security.MessageDigest.getInstance("SHA-1").digest(k.toByteArray()).joinToString("") { "%02x".format(it) }
         }
+
+        fun urls(q: LyricsQuery.Query, durationSec: Int, album: String): List<String> = listOf(
+            buildString {
+                append("$BASE/get?artist_name=").append(enc(q.artist)).append("&track_name=").append(enc(q.title))
+                if (album.isNotBlank()) append("&album_name=").append(enc(album))
+                if (durationSec > 0) append("&duration=").append(durationSec)
+            },
+            "$BASE/search?track_name=${enc(q.title)}&artist_name=${enc(q.artist)}",
+        )
     }
 
-    // Blocking. Null only when the network failed (nothing kept, asked again
-    // next time); an answer with neither text is a kept miss.
-    fun lookup(song: Song, now: Long = System.currentTimeMillis()): Answer? {
+    class Answer(val lyrics: Lyrics?)
+
+    // A kept answer: lyrics, a kept miss (Answer(null)), or null when there
+    // is none or the miss is older than MISS_DAYS.
+    suspend fun cached(song: Song, now: Long = System.currentTimeMillis()): Answer? {
+        val r = runCatching { cache.get(key(song)) }.getOrNull() ?: return null
+        if (!r.found) return if (now - r.at > MISS_DAYS * 86_400_000L) null else Answer(null)
+        return Answer(r.text?.let { LrcParser.parse(it) })
+    }
+
+    // Null only when no request got through (nothing kept, asked again on
+    // the next open or network change); Answer(null) is a kept miss.
+    suspend fun lookup(song: Song, now: Long = System.currentTimeMillis()): Answer? {
         cached(song, now)?.let { return it }
         val queries = LyricsQuery.variants(song)
-        if (queries.isEmpty()) return Answer(null, null).also { keep(song, it, now) }
+        if (queries.isEmpty()) return Answer(null).also { keep(song, null, now) }
         val dur = (song.durationMs / 1000).toInt()
-        var plainOnly: Answer? = null
-        var failed = false
-        for (q in queries) {
-            try {
-                val exact = buildString {
-                    append("$BASE/get?artist_name=").append(enc(q.artist)).append("&track_name=").append(enc(q.title))
-                    if (dur > 0) append("&duration=").append(dur)
+        val album = song.album.takeIf { !LibraryGrouping.isUnknown(it) }.orEmpty()
+        val urls = queries.flatMap { urls(it, dur, album) }.distinct()
+        var best: LyricsPick.Picked? = null
+        var answered = 0
+        // The requests run on their own: a socket that only gives up at its
+        // timeout never holds the answer back once a strong match is in.
+        val results = Channel<List<LyricsCandidate>?>(urls.size)
+        for (u in urls) {
+            requests.launch {
+                val got = runCatching { http(u) }.getOrNull()
+                val list = when {
+                    got == null -> null
+                    got.first == 404 -> emptyList()
+                    got.first in 200..299 && got.second != null -> LrclibJson.parse(String(got.second!!, Charsets.UTF_8))
+                    else -> null
                 }
-                val (code, body) = http(exact)
-                val got = if (code in 200..299 && body != null) LrclibJson.record(JSONObject(body)) else null
-                // No timed lyrics in the exact record: the search may have a
-                // timed copy (another upload of the same song).
-                val found = if (got != null && !got.synced.isNullOrBlank()) got else {
-                    val (c2, b2) = http("$BASE/search?artist_name=${enc(q.artist)}&track_name=${enc(q.title)}")
-                    val searched = if (c2 in 200..299 && b2 != null) LrclibJson.best(JSONArray(b2), dur) else null
-                    when {
-                        searched != null && !searched.synced.isNullOrBlank() -> searched
-                        got != null && !got.isEmpty -> got
-                        else -> searched
-                    }
-                }
-                if (found != null && !found.synced.isNullOrBlank()) {
-                    return Answer(found.synced, found.plain).also { keep(song, it, now) }
-                }
-                if (found != null && plainOnly == null) plainOnly = Answer(null, found.plain)
-                if (code >= 500) failed = true
-            } catch (_: Exception) {
-                failed = true
+                results.trySend(list)
             }
         }
-        plainOnly?.let { return it.also { keep(song, it, now) } }
-        if (failed) return null
-        return Answer(null, null).also { keep(song, it, now) }
+        withTimeoutOrNull(TOTAL_MS) {
+            var graceEnds = Long.MAX_VALUE
+            var n = 0
+            while (n < urls.size) {
+                val list = if (graceEnds == Long.MAX_VALUE) {
+                    results.receive()
+                } else {
+                    val left = graceEnds - System.currentTimeMillis()
+                    if (left <= 0) break
+                    withTimeoutOrNull(left) { results.receive() } ?: break
+                }
+                n++
+                if (list == null) continue
+                answered++
+                val p = LyricsPick.best(song, list) ?: continue
+                val b = best
+                if (b == null || LyricsPick.order.compare(p, b) < 0) best = p
+                val level = best?.level ?: 0
+                // A strong timed match: the rest are not waited for.
+                if (level == LyricsPick.WORDS) break
+                if (level == LyricsPick.LINES && graceEnds == Long.MAX_VALUE) graceEnds = System.currentTimeMillis() + GRACE_MS
+            }
+        }
+        val found = best
+        if (found != null) return Answer(found.lyrics).also { keep(song, found.lyrics, now) }
+        if (answered == 0) return null
+        return Answer(null).also { keep(song, null, now) }
+    }
+
+    private suspend fun keep(song: Song, l: Lyrics?, now: Long) {
+        runCatching { cache.put(key(song), LyricsCache.Record(l?.let { LrcWriter.write(it) }, l != null, now)) }
     }
 }

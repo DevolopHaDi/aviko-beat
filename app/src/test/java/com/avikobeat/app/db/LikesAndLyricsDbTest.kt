@@ -65,4 +65,28 @@ class LikesAndLyricsDbTest {
         assertNull(d2.catalogLyrics("morteza-baz-mano-kashti"))
         again.close()
     }
+
+    // 2.5.2: database 5 -> 6 adds lyrics_lookups; an update from an old
+    // database goes through every migration (Room checks each table) and
+    // keeps what was saved; a found answer and a miss survive a restart.
+    @Test fun updateAddsLyricsLookupsAndKeepsEverything() = runBlocking {
+        val name = "migrate-lyrics-test.db"
+        makeVersion2(name)
+        val db = open(name)
+        val dao = db.dao()
+        assertEquals(listOf(77L), dao.favoriteIds().first())
+        assertEquals("[00:01.00]hi", dao.lyrics(77))
+        dao.putLyricsLookup(LyricsLookupEntity("lrc:abc", "[00:06.047]<00:06.047>Hello, <00:08.899>it's", true, 5000))
+        dao.putLyricsLookup(LyricsLookupEntity("lrc:miss", null, false, 6000))
+        db.close()
+        val again = open(name)
+        val d2 = again.dao()
+        assertEquals("[00:06.047]<00:06.047>Hello, <00:08.899>it's", d2.lyricsLookup("lrc:abc")?.text)
+        assertEquals(false, d2.lyricsLookup("lrc:miss")?.found)
+        assertNull(d2.lyricsLookup("lrc:none"))
+        // The user's own lyrics are untouched by the lookups.
+        assertEquals("[00:01.00]hi", d2.lyrics(77))
+        assertEquals(6, again.openHelper.readableDatabase.version)
+        again.close()
+    }
 }

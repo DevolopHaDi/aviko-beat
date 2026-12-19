@@ -9,14 +9,37 @@ import java.net.URL
 // Small blocking HTTP helpers with short timeouts: a filtered host should
 // fail fast so the next source gets its turn.
 object Http {
-    val userAgent: String get() = "AvikoBeat/${BuildConfig.VERSION_NAME}" + (if (BuildConfig.GH_WEB.isEmpty()) "" else " ( ${BuildConfig.GH_WEB}/DevolopHaDi/aviko-beat )")
+    // 2.5.2: "AvikoBeat/<version> (<project page>)", as the lyrics and cover
+    // services ask. The Myket build names no GitHub page (no link to another
+    // download place), only the app, its version and the store.
+    val userAgent: String get() = userAgentFor(BuildConfig.VERSION_NAME, BuildConfig.GH_WEB)
 
-    // The Myket build never goes online (Flavor): every request fails here
-    // at once, as if there were no connection.
-    class LocalOnly : IOException("songs on the phone only: no network in this build")
+    fun userAgentFor(version: String, ghWeb: String): String =
+        "AvikoBeat/$version" + (if (ghWeb.isEmpty()) " (Android; Myket)" else " ($ghWeb/DevolopHaDi/aviko-beat)")
+
+    // 2.5.2: the Myket build goes online only to look up covers and lyrics.
+    // A request for the catalog, the remote config, the update or anything
+    // else on our own servers (the catalog mirrors, jsDelivr, GitHub, the
+    // Worker outside its /proxy/ lookups) or Telegram fails here at once,
+    // as if there were no connection.
+    class LocalOnly : IOException("not in this build: only cover and lyrics lookups go online")
+
+    fun refusedInMyket(url: String): Boolean {
+        val rest = url.substringAfter("://", url)
+        val host = rest.substringBefore('/').substringBefore('?').substringAfter('@').substringBefore(':').lowercase()
+        val path = "/" + rest.substringAfter('/', "")
+        if (host.isEmpty()) return true
+        fun under(h: String) = host == h || host.endsWith(".$h")
+        if (listOf("jsdelivr.net", "github.com", "githubusercontent.com", "github.io", "t.me", "telegram.me", "telegram.org").any(::under)) return true
+        val ours = (LookupNet.proxyBases() + listOf(BuildConfig.NAVA_MIRROR_BASE)).mapNotNull { b ->
+            b.substringAfter("://", "").substringBefore('/').substringBefore(':').lowercase().takeIf { it.isNotEmpty() }
+        }
+        if (host in ours || host.endsWith(".workers.dev")) return !(host in LookupNet.proxyHosts() && path.startsWith("/proxy/"))
+        return false
+    }
 
     fun open(url: String, connectMs: Int = 4000, readMs: Int = 6000): HttpURLConnection {
-        if (com.avikobeat.app.Flavor.localOnly) throw LocalOnly()
+        if (com.avikobeat.app.Flavor.localOnly && refusedInMyket(url)) throw LocalOnly()
         // https only: the app allows no plain-text traffic (see
         // network_security_config.xml), so an http link is asked over https.
         val safe = if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
@@ -58,6 +81,30 @@ object Http {
                 }
             }
             return out.toByteArray()
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    // (HTTP status, body of a 2xx answer or null) without throwing on an
+    // error status; network failures still throw.
+    fun fetch(url: String, max: Int, connectMs: Int = 4000, readMs: Int = 6000, headers: Map<String, String> = emptyMap()): Pair<Int, ByteArray?> {
+        val c = open(url, connectMs, readMs)
+        try {
+            for ((k, v) in headers) c.setRequestProperty(k, v)
+            val code = c.responseCode
+            if (code !in 200..299) return code to null
+            val out = ByteArrayOutputStream()
+            c.inputStream.use { input ->
+                val buf = ByteArray(16 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > max) throw IOException("too big")
+                }
+            }
+            return code to out.toByteArray()
         } finally {
             c.disconnect()
         }

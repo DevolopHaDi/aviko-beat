@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2.5.2: what this build sends over the internet and to whom (Settings, privacy). -->
+<resources>
+    <string name="about_network_body">این نسخه بدون اینترنت هم کامل کار می‌کند. وقتی اینترنت هست، فقط برای پیدا کردن کاور و متن ترانهٔ آهنگ‌های گوشی وصل می‌شود: کاور از iTunes، Deezer، MusicBrainz، Cover Art Archive، Spotify، wsrv.nl و چند سایت موسیقی ایرانی؛ متن ترانه از LRCLIB (lrclib.net). فقط نام خواننده، نام آهنگ، آلبوم و مدت آهنگ فرستاده می‌شود، مستقیم یا از راه سرور خودمان روی Cloudflare. هیچ شناسه، حساب یا اطلاعات شخصی فرستاده نمی‌شود و هر دو جست‌وجو را می‌توانی در همین صفحه خاموش کنی.</string>
+</resources>

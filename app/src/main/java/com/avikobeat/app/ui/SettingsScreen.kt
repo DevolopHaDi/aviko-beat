@@ -394,11 +394,12 @@ fun SettingsScreen(vm: MainViewModel) {
                     if (paused) com.avikobeat.app.sound.SoundJobs.resume(context) else com.avikobeat.app.sound.SoundJobs.pause(context)
                 }
             }
-            // The Myket build looks nothing up online (Flavor.localOnly).
-            if (!com.avikobeat.app.Flavor.localOnly) {
-                Divider()
-                OnOffRow(Ic.globe, Blue, stringResource(R.string.settings_online_covers), null, s.onlineCovers) { v -> Settings.update { it.copy(onlineCovers = v) } }
-            }
+            // 2.5.2: both builds look covers and lyrics up online (the Myket
+            // build since 2.5.2 too); each can be turned off.
+            Divider()
+            OnOffRow(Ic.globe, Blue, stringResource(R.string.settings_online_covers), null, s.onlineCovers) { v -> Settings.update { it.copy(onlineCovers = v) } }
+            Divider()
+            OnOffRow(Ic.lyrics, Blue, stringResource(R.string.settings_online_lyrics), null, s.lyricsOnline) { v -> Settings.update { it.copy(lyricsOnline = v) } }
             Divider()
             PickRow(
                 Ic.image, Blue, stringResource(R.string.settings_cover_limit),
@@ -422,6 +423,10 @@ fun SettingsScreen(vm: MainViewModel) {
 
         Group(stringResource(R.string.settings_about), null) {
             InfoBlock(Ic.shield, stringResource(R.string.about_privacy), stringResource(R.string.about_privacy_body))
+            Divider()
+            // What goes over the internet and to whom (a privacy disclosure,
+            // not a credit; the lyrics view itself names no source).
+            InfoBlock(Ic.globe, stringResource(R.string.about_network), stringResource(R.string.about_network_body))
             Divider()
             ActionRow(Ic.info, Gray, stringResource(R.string.settings_about), null) { aboutOpen = true }
             if (com.avikobeat.app.Contact.EMAIL.isNotEmpty()) {

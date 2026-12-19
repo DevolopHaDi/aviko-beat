@@ -48,6 +48,10 @@ object Nava {
         com.avikobeat.app.catalog.Categorization.remoteFlag = { config.flags[com.avikobeat.app.catalog.Categorization.FLAG] }
         initListSorts(app)
         com.avikobeat.app.art.Artwork.init(app)
+        // 2.5.2: cover and lyrics lookups race the service and our Worker and
+        // remember per network which worked (off in Robolectric tests).
+        com.avikobeat.app.net.LookupNet.enabled = android.os.Build.FINGERPRINT != "robolectric"
+        com.avikobeat.app.net.LookupNet.init(app)
         com.avikobeat.app.power.PowerSaver.init(app)
         com.avikobeat.app.mood.Moods.init(app)
         // The player, the mini bar and the notification find a catalog song
@@ -58,9 +62,8 @@ object Nava {
         }
         // Missing covers are filled in the background while charging on Wi-Fi.
         if (android.os.Build.FINGERPRINT != "robolectric") scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            // The Myket build looks nothing up online: no cover job.
-            if (Flavor.localOnly) runCatching { com.avikobeat.app.art.CoverFillJob.cancel(app) }
-            else runCatching { com.avikobeat.app.art.CoverFillJob.schedule(app) }
+            // 2.5.2: both builds fill missing covers (the Myket build too).
+            runCatching { com.avikobeat.app.art.CoverFillJob.schedule(app) }
             runCatching { com.avikobeat.app.mood.MoodJob.cancel(app) }
         }
         // New Nava songs show up when the app comes back to the front.

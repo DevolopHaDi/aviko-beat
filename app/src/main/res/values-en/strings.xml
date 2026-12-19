@@ -328,4 +328,6 @@
     <string name="onboard_2_local_body">Every day a few new mixes are made from the songs on your own phone, with no internet.</string>
     <string name="contact_title">Contact us</string>
     <string name="contact_no_email_app">No email app found on this phone</string>
+    <string name="settings_online_lyrics">Find lyrics online</string>
+    <string name="about_network">Internet</string>
 </resources>

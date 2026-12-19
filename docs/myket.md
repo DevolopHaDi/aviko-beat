@@ -1,6 +1,17 @@
 # Aviko Beat on Myket (مایکت)
 
 > 2.5.1: Myket is the only store build. The Cafe Bazaar build (1.5.10–2.5) was removed.
+>
+> 2.5.2 (owner's decision, 19 Dec 2026): the Myket build works fully offline and, when
+> online, looks up covers and lyrics for the songs on the phone (same sources and matching
+> rules as the GitHub build, no source shown in the lyrics view, toggles "Find covers
+> online" and "Find lyrics online", both on by default). It asks for `INTERNET` and
+> `ACCESS_NETWORK_STATE` again. It still never reads the Aviko Beat catalog, the remote
+> config (`app-config.json`) or the Worker catalog, shows no GitHub or Telegram link, does
+> no in-app update and has no downloads: `net/Http.kt` refuses every request to jsDelivr,
+> GitHub, Telegram and our Worker outside its `/proxy/lyrics` and `/proxy/cover` lookups
+> (`Http.refusedInMyket`; tests `MyketBuildTest`, `MyketFlavorTest`, `LookupNetTest`).
+> The Myket User-Agent is `AvikoBeat/<version> (Android; Myket)` (no GitHub link).
 
 Checklist for publishing «اویکو بیت» / Aviko Beat on Myket, the Iranian
 Android store. Rules checked against Myket's documentation in December 2026
@@ -13,7 +24,7 @@ https://myket.ir/docs/en/publishing-guide/).
 |---|---|
 | Package name | `com.avikobeat.app` (unchanged since 1.0, so installs from GitHub update in place) |
 | APK to upload | `Aviko-Beat-<version>-myket.apk` from the GitHub release (the `myket` build, universal: armeabi-v7a, arm64-v8a, x86_64) |
-| Signing | The same private release key as every earlier version (certificate SHA-256 `53018395…ef36`). Never an AOSP test key: Myket rejects those. v2 and v3 signatures, no v1 (minSdk 24). |
+| Signing | The same private release key as every earlier version (certificate SHA-256 `f7ce4378…1961` since 2.5). Never an AOSP test key: Myket rejects those. v2 and v3 signatures, no v1 (minSdk 24). |
 | minSdk / targetSdk | 24 / 37 (Myket requires target 34 or higher since Aban 1405) |
 | versionCode | Must grow with every upload; Myket and GitHub builds share the numbers |
 | In-app updates | The `myket` build never downloads an APK. An update prompt (soft or forced) opens `myket://details?id=com.avikobeat.app`, or https://myket.ir/app/com.avikobeat.app when Myket is not installed. Its versions come from `update.myket` in `catalog/app-config.json` (see below), so it only asks for a version Myket has actually published. |
@@ -67,15 +78,16 @@ the Myket build.
 ## Privacy, permissions and content
 
 - **Privacy policy**: the app collects nothing and sends no personal data
-  (only artist and title for cover lookups, when online covers are on). Say
+  (only artist, title, album and length for cover and lyrics lookups, when
+  those are on; Settings > About > «اینترنت» lists where they go). Say
   so in the description and keep the in-app text (Settings > About). A short
   privacy page on your own site is recommended for the store's contact
   section.
 - **Permissions** (each needs a reason if Myket asks):
   - `READ_MEDIA_AUDIO` (Android 13+) / `READ_EXTERNAL_STORAGE` (up to
     Android 12, `maxSdkVersion 32`): play the songs on the phone.
-  - `INTERNET`, `ACCESS_NETWORK_STATE`: Aviko Beat songs, covers, lyrics; retry
-    when the network comes back.
+  - `INTERNET`, `ACCESS_NETWORK_STATE` (Myket build since 2.5.2): look up
+    covers and lyrics of the phone's songs; retry when the network changes.
   - `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK`:
     playback with the screen off.
   - `POST_NOTIFICATIONS`: the playback notification.
@@ -94,8 +106,8 @@ the Myket build.
   rights of the music; have the permissions ready. Choose the age rating
   that matches the catalog (3+ only if nothing explicit is shown).
 - **Notes for the reviewer**: use the "notes for the app reviewer" field (not
-  the release notes) to explain that the app plays the phone's own music and
-  a catalog of songs published by the app's owner.
+  the release notes) to explain that the Myket build plays the phone's own
+  music and goes online only to find covers and lyrics for it.
 
 Review takes up to three working days. "Manual publication" lets you choose
 when an approved version goes live.
@@ -119,7 +131,7 @@ What reduces it over time:
   install-other-apps permission, no cleartext traffic, no dynamic code
   loading, no obfuscated native code. 1.4.0 was cleaned up for exactly this.
 - **A stable signing key.** Every version is signed with the same release
-  key (certificate SHA-256 `53018395…ef36`); the release workflow refuses to
+  key (certificate SHA-256 `f7ce4378…1961` since 2.5); the release workflow refuses to
   publish anything else. Changing the key would make every install "new" to
   Play Protect again and would break updates.
 - **Install count.** As more people install and scan the same app with the

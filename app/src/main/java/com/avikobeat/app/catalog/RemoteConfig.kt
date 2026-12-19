@@ -69,6 +69,9 @@ data class RemoteConfig(
     val mirrorOrder: List<String> = MIRRORS,
     val mirrorsDisabled: Set<String> = emptySet(),
     val coverSourcesDisabled: Set<String> = emptySet(),
+    // 2.5.2: more bases (https, same /proxy/ API as the Worker) for the
+    // cover and lyrics lookups, raced with the built-in one (LookupNet).
+    val lookupProxies: List<String> = emptyList(),
     val messages: List<InAppMessage> = emptyList(),
     val changelog: List<ChangelogEntry> = emptyList(),
 ) {
@@ -180,6 +183,7 @@ object RemoteConfigJson {
             mirrorOrder = mOrder + RemoteConfig.MIRRORS.filter { it !in mOrder },
             mirrorsDisabled = mOff,
             coverSourcesDisabled = covers,
+            lookupProxies = names(o.optJSONArray("lookupProxies")).map { it.trim().trimEnd('/') }.filter { it.startsWith("https://") }.distinct().take(4),
             messages = msgs,
             changelog = changelog,
         )
@@ -207,7 +211,7 @@ object RemoteConfigJson {
     fun defaultValue(key: String, v: Any?): Any? = when (key) {
         "theme" -> (v as? String)?.takeIf { it in setOf("DARK", "LIGHT", "SYSTEM") }
         "language" -> (v as? String)?.takeIf { it in setOf("FA", "EN", "SYSTEM") }
-        "artColors", "haptics", "onlineCovers", "reduceMotion", "lockScreenPlayer" -> v as? Boolean
+        "artColors", "haptics", "onlineCovers", "lyricsOnline", "reduceMotion", "lockScreenPlayer" -> v as? Boolean
         "crossfadeSec" -> (v as? Int)?.takeIf { it in 0..12 }
         "minDurationSec" -> (v as? Int)?.takeIf { it in 0..120 }
         else -> null

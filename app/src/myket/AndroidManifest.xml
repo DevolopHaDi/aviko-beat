@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Myket build (1.5.7): songs on the phone only, no network at all. -->
+<!-- Myket build: songs on the phone only. Since 2.5.2 (owner) it goes online
+     to look up covers and lyrics, so it keeps INTERNET and ACCESS_NETWORK_STATE
+     from the main manifest; it still never reads the catalog, the remote
+     config or updates (Flavor.localOnly, Http.refusedInMyket). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <!-- 1.5.8: WorkManager (sound analysis for the mixes) asks for this to
          reschedule after a reboot; not needed: the work is scheduled again
          when the app next starts. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
 
     <application>
-        <!-- 2.5.1: with the permission above gone, WorkManager's reboot
+        <!-- 2.5.1: with the reboot permission above gone, WorkManager's reboot
              receiver (a BOOT_COMPLETED filter the app may no longer receive)
              and its adb-only diagnostics receiver (guarded by the system DUMP
              permission) were left in the manifest. Neither is used; both are

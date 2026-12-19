@@ -63,8 +63,17 @@ fun LyricsPane(vm: MainViewModel, ui: PlayerUi, now: NowItem, modifier: Modifier
     // remote config turns catalog lyrics off; a phone song its own lyrics.
     val catalogLyrics = Nava.config.flag("lyrics")
     val version by Nava.lyrics.version.collectAsState()
-    val loaded by produceState<Pair<Boolean, Lyrics?>>(false to null, song?.id, cat?.id, cat?.lyricsUrl, version) {
-        value = false to null
+    // 2.5.2: a lookup the network broke off is asked again when the network
+    // changes (Wi-Fi, mobile data, a VPN on or off) or the online toggle
+    // changes; what is shown stays until the new answer is in.
+    val netTick by com.avikobeat.app.net.LookupNet.changes.collectAsState()
+    val settings by com.avikobeat.app.Settings.flow.collectAsState()
+    val lyricsOnline = settings.lyricsOnline
+    val shownFor = remember { arrayOf<Any?>(null) }
+    val loaded by produceState<Pair<Boolean, Lyrics?>>(false to null, song?.id, cat?.id, cat?.lyricsUrl, version, netTick, lyricsOnline) {
+        val songKey = song?.id to cat?.id
+        if (shownFor[0] != songKey) value = false to null
+        shownFor[0] = songKey
         value = true to when {
             song != null -> Nava.lyrics.load(song)
             cat != null -> Nava.lyrics.loadCatalog(cat, ownersToo = catalogLyrics)

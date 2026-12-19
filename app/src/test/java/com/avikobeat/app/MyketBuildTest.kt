@@ -11,20 +11,21 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 // Runs in the Myket variant (CI: testMyketDebugUnitTest --tests MyketBuildTest;
-// skipped in the GitHub variant): the build is local-only and its merged
-// manifest asks for no network permission.
+// skipped in the GitHub variant): the build is local-only (no catalog, remote
+// config, updates or downloads) and, since 2.5.2, asks for INTERNET to look up
+// covers and lyrics.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class MyketBuildTest {
-    @Test fun myketBuildIsLocalOnlyWithoutNetworkPermission() {
+    @Test fun myketBuildIsLocalOnlyWithNetworkForLookups() {
         assumeTrue(BuildConfig.STORE == Flavor.MYKET)
         assertTrue(Flavor.localOnly)
         val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
         @Suppress("DEPRECATION")
         val info = ctx.packageManager.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
         val asked = info.requestedPermissions.orEmpty().toSet()
-        assertFalse("INTERNET in $asked", "android.permission.INTERNET" in asked)
-        assertFalse("ACCESS_NETWORK_STATE in $asked", "android.permission.ACCESS_NETWORK_STATE" in asked)
+        assertTrue("INTERNET in $asked", "android.permission.INTERNET" in asked)
+        assertTrue("ACCESS_NETWORK_STATE in $asked", "android.permission.ACCESS_NETWORK_STATE" in asked)
         assertTrue("still reads the phone's songs", asked.any { it.endsWith("READ_MEDIA_AUDIO") || it.endsWith("READ_EXTERNAL_STORAGE") })
         assertTrue(com.avikobeat.app.Nava.remote.value.serial == com.avikobeat.app.catalog.RemoteConfig.Default.serial)
         // 1.5.8: WorkManager (sound analysis) adds no reboot receiver permission either.
@@ -36,6 +37,29 @@ class MyketBuildTest {
             .receivers.orEmpty().map { it.name }
         assertFalse("RescheduleReceiver in $receivers", receivers.any { it.endsWith("RescheduleReceiver") })
         assertFalse("DiagnosticsReceiver in $receivers", receivers.any { it.endsWith("DiagnosticsReceiver") })
+    }
+
+    // 2.5.2: no catalog or Worker catalog URL is reachable from this build:
+    // every catalog, remote config and cover index url is refused by Http.
+    @Test fun myketReachesNoCatalogUrl() {
+        assumeTrue(BuildConfig.STORE == Flavor.MYKET)
+        val urls = com.avikobeat.app.catalog.Mirrors.CATALOG_URLS + com.avikobeat.app.catalog.Mirrors.CONFIG_URLS +
+            com.avikobeat.app.catalog.Mirrors.COVER_INDEX_URLS +
+            listOf(com.avikobeat.app.net.LookupNet.DEFAULT_PROXY + "/catalog/catalog.json", com.avikobeat.app.net.LookupNet.DEFAULT_PROXY + "/catalog/app-config.json")
+        for (u in urls) assertTrue(u, com.avikobeat.app.net.Http.refusedInMyket(u))
+        for (u in urls) {
+            try {
+                com.avikobeat.app.net.Http.open(u)
+                org.junit.Assert.fail("opened $u")
+            } catch (e: com.avikobeat.app.net.Http.LocalOnly) {
+                // expected
+            }
+        }
+        // The lookups themselves are allowed.
+        assertFalse(com.avikobeat.app.net.Http.refusedInMyket("https://lrclib.net/api/search?track_name=a"))
+        assertFalse(com.avikobeat.app.net.Http.refusedInMyket(com.avikobeat.app.net.LookupNet.proxied(com.avikobeat.app.net.LookupNet.Kind.LYRICS, "https://lrclib.net/api/get", com.avikobeat.app.net.LookupNet.DEFAULT_PROXY)))
+        assertTrue("the Find lyrics online toggle is on by default", com.avikobeat.app.AppSettings().lyricsOnline)
+        assertTrue(com.avikobeat.app.AppSettings().onlineCovers)
     }
 
     // Myket rule (1.5.8): no link to GitHub, the Telegram bot or channel, or

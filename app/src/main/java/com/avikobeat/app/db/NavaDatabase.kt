@@ -112,6 +112,18 @@ data class SoundFeaturesEntity(
     val analyzedAt: Long,
 )
 
+// What the online lyrics lookup found for one phone song (2.5.2): the
+// lyrics as LRC text (word times as <mm:ss.xxx>) or plain text, or a miss
+// (found = false, asked again after 14 days). track is OnlineLyrics.key:
+// a checksum of the song's artist, title, path and length.
+@Entity(tableName = "lyrics_lookups")
+data class LyricsLookupEntity(
+    @PrimaryKey val track: String,
+    val text: String?,
+    val found: Boolean,
+    val updatedAt: Long,
+)
+
 data class PlaylistSummary(
     val id: Long,
     val name: String,
@@ -276,14 +288,22 @@ interface MusicDao {
 
     @Query("DELETE FROM sound_features")
     suspend fun clearSound()
+
+    // ---- online lyrics lookups (2.5.2) ----
+    @Query("SELECT * FROM lyrics_lookups WHERE track = :track")
+    suspend fun lyricsLookup(track: String): LyricsLookupEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putLyricsLookup(row: LyricsLookupEntity)
 }
 
 @Database(
     entities = [
         PlaylistEntity::class, PlaylistSongEntity::class, FavoriteEntity::class, PlayStatEntity::class, LyricsEntity::class,
         CatalogLikeEntity::class, CatalogLyricsEntity::class, CoverLookupEntity::class, SoundFeaturesEntity::class,
+        LyricsLookupEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class NavaDatabase : RoomDatabase() {
@@ -332,7 +352,17 @@ abstract class NavaDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS: Array<androidx.room.migration.Migration> get() = arrayOf(DropStations, CatalogLikesAndLyrics, CoverLookups, SoundFeatures)
+        // 2.5.2: what the online lyrics lookup found. Nothing saved before is touched.
+        val LyricsLookups = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `lyrics_lookups` (`track` TEXT NOT NULL, `text` TEXT, `found` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`track`))",
+                )
+            }
+        }
+
+        val MIGRATIONS: Array<androidx.room.migration.Migration> get() = arrayOf(DropStations, CatalogLikesAndLyrics, CoverLookups, SoundFeatures, LyricsLookups)
 
         // 1.2.0 removed the radio and its saved stations.
         val DropStations = object : androidx.room.migration.Migration(1, 2) {

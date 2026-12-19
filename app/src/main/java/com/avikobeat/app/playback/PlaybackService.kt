@@ -124,7 +124,7 @@ class PlaybackService : MediaSessionService() {
         // own copy: never a new download, never a dismissed notification back.
         scope.launch {
             com.avikobeat.app.art.Artwork.arrived.collect {
-                try { nowArt.onArrived() } catch (e: Exception) { android.util.Log.w(TAG, "notification cover", e) }
+                try { nowArt.onArrived(); upgradeGenerated() } catch (e: Exception) { android.util.Log.w(TAG, "notification cover", e) }
             }
         }
         scope.launch {
@@ -337,6 +337,26 @@ class PlaybackService : MediaSessionService() {
         }) { e -> android.util.Log.w(TAG, "notification cover", e) }
     }
 
+    // 2.5.2: the playing song got only its generated cover (nothing found
+    // yet); a real one saved later (the player screen's lookup, a retry after
+    // a network change) replaces it in the notification and the session at
+    // once. From the phone only, and only while the song is meant to play.
+    @Volatile private var generatedFor: String? = null
+
+    private fun upgradeGenerated() {
+        val item = player.currentMediaItem ?: return
+        if (generatedFor != item.mediaId || !player.playWhenReady) return
+        val id = MediaItems.songId(item) ?: return
+        val song = Nava.library.flow.value.byId[id] ?: return
+        scope.launch {
+            val bmp = runCatching { com.avikobeat.app.art.Artwork.song(song, NotificationArt.MAX, online = false) }.getOrNull() ?: return@launch
+            val bytes = withContext(Dispatchers.Default) { NotificationArt.jpeg(bmp) } ?: return@launch
+            if (player.currentMediaItem?.mediaId != item.mediaId) return@launch
+            generatedFor = null
+            nowArt.replace(item.mediaId, bytes)
+        }
+    }
+
     private fun fillArtwork() = try {
         nowArt.onNewItem()
     } catch (e: Exception) {
@@ -349,8 +369,8 @@ class PlaybackService : MediaSessionService() {
             val song = Nava.library.flow.value.byId[id] ?: return null
             // Never blank: the album's generated cover when the song has no
             // picture (and, in the GitHub build, none was found online).
-            return com.avikobeat.app.art.Artwork.song(song, px, online = allowNetwork && !com.avikobeat.app.Flavor.localOnly, priority = true)
-                ?: if (allowNetwork || com.avikobeat.app.Flavor.localOnly) com.avikobeat.app.art.Artwork.generated(song, px) else null
+            return com.avikobeat.app.art.Artwork.song(song, px, online = allowNetwork, priority = true)
+                ?: if (allowNetwork) com.avikobeat.app.art.Artwork.generated(song, px).also { if (it != null) generatedFor = item.mediaId } else null
         }
         val cat = MediaItems.catalogItem(item) ?: return null
         return if (cat.coverUrl.isNotBlank()) com.avikobeat.app.art.Artwork.catalog(cat.id, cat.coverUrl, px, allowNetwork)

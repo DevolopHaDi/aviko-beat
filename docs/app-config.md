@@ -37,6 +37,7 @@ breaking older apps. A missing field means its default.
 | `mirrors.order` | list | local, cdn, fastly, gcore, testingcf, quantil, raw, github | Order the mirrors are tried in. Missing names follow in the default order. |
 | `mirrors.disabled` | list | [] | Mirrors not to use. `raw` and `github` cannot be disabled, so a phone always has a way. |
 | `coverSources.disabled` | list | [] | Online cover sources not to use: index, wordpress, wsrv, itunes, deezer, musicbrainz, spotify. |
+| `lookupProxies` | list | [] | 2.5.2: extra https bases with the Worker's `/proxy/lyrics` and `/proxy/cover` API, raced with the built-in `https://aviko-beat.haduproxy.workers.dev` for cover and lyrics lookups (at most 4). GitHub build only: the Myket build reads no app-config. |
 | `messages` | list | [] | Banners, announcements and one-time popups (below). |
 | `changelog` | list | [] | `{version, notes: [..]}`, newest first; shown once after an update to that version. |
 
@@ -73,7 +74,7 @@ Other names are allowed (letters, digits, `.`, `_`, `-`) for future features.
 ### Defaults
 
 `theme` (DARK, LIGHT, SYSTEM), `language` (FA, EN, SYSTEM), `artColors`,
-`haptics`, `onlineCovers`, `reduceMotion` (true/false), `crossfadeSec`
+`haptics`, `onlineCovers`, `lyricsOnline` (2.5.2), `reduceMotion` (true/false), `crossfadeSec`
 (0..12), `minDurationSec` (0..120).
 
 ### Messages

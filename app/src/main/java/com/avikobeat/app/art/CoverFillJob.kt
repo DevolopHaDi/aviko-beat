@@ -42,7 +42,7 @@ class CoverFillJob : JobService() {
     }
 
     private suspend fun fill(context: Context) {
-        if (com.avikobeat.app.Flavor.localOnly || !Settings.value.onlineCovers || !Nava.config.flag("onlineCovers") || !MediaStoreScanner.hasPermission(context)) return
+        if (!Settings.value.onlineCovers || !Nava.config.flag("onlineCovers") || !MediaStoreScanner.hasPermission(context)) return
         val songs = runCatching { MediaStoreScanner.scan(context, Settings.value.minDurationSec * 1000L) }.getOrDefault(emptyList())
         var asked = 0
         for (song in songs) {
@@ -60,7 +60,6 @@ class CoverFillJob : JobService() {
         private const val JOB_ID = 4107
         private const val PER_RUN = 150
 
-        // The Myket build (Flavor.localOnly) looks nothing up online.
         fun cancel(context: Context) {
             runCatching { context.getSystemService(JobScheduler::class.java)?.cancel(JOB_ID) }
         }

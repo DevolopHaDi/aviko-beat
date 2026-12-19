@@ -42,3 +42,12 @@ object LyricsChoice {
             ?: webSynced
             ?: webPlain
 }
+
+// 2.5.2, the owner's rule: lyrics are looked up online only for a song with
+// none of its own (nothing the user wrote, nothing inside the file, no .lrc
+// next to it) and only while "Find lyrics online" is on. An online answer
+// never replaces the user's or the file's lyrics.
+object OnlineRule {
+    fun asks(hasUserLyrics: Boolean, phone: List<Lyrics>, toggleOn: Boolean): Boolean =
+        toggleOn && !hasUserLyrics && phone.isEmpty()
+}

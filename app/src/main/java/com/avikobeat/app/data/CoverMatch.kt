@@ -62,6 +62,18 @@ object CoverMatch {
         return 2.0 + d + a
     }
 
+    // 2.5.2: the same rule for a lyrics answer (no picture to check): the
+    // title and the artist match, the same version (no remix or live for
+    // the original), and the lengths within 3 seconds when both are known.
+    fun sameSong(artist: String, title: String, durationSec: Int, theirArtist: String, theirTitle: String, theirDurationSec: Int): Boolean {
+        val t = baseTitle(title)
+        if (t.isEmpty() || LibraryGrouping.isUnknown(artist) || artist.isBlank() || theirArtist.isBlank()) return false
+        if (versionsIn(TextNorm.searchKey(theirTitle)) != versionsIn(TextNorm.searchKey(title))) return false
+        if (!sameTitle(t, baseTitle(theirTitle))) return false
+        if (!sameArtist(artist, theirArtist)) return false
+        return durationBonus(durationSec, theirDurationSec) != null
+    }
+
     // null when both lengths are known and differ by more than 3 s.
     private fun durationBonus(ours: Int, theirs: Int): Double? = when {
         ours <= 0 || theirs <= 0 -> 0.0

@@ -330,4 +330,6 @@
     <string name="onboard_2_local_body">هر روز از آهنگ‌های گوشی خودت چند میکس تازه ساخته می‌شود؛ بدون اینترنت.</string>
     <string name="contact_title">ارتباط با ما</string>
     <string name="contact_no_email_app">برنامهٔ ایمیلی روی گوشی پیدا نشد</string>
+    <string name="settings_online_lyrics">پیدا کردن متن ترانه از اینترنت</string>
+    <string name="about_network">اینترنت</string>
 </resources>

@@ -82,6 +82,7 @@ class RemoteConfigRepository(context: Context, private val scope: CoroutineScope
     private fun publish(c0: RemoteConfig, fromRemote: Boolean = true) {
         val c = if (fromRemote) RemoteStop.effective(c0) else c0
         Mirrors.applyPolicy(c.mirrorOrder, c.mirrorsDisabled)
+        com.avikobeat.app.net.LookupNet.extraBases = c.lookupProxies
         state.value = c
         val hide = !c.flag("explicit")
         if (hide != CatalogRepository.hideExplicit) {

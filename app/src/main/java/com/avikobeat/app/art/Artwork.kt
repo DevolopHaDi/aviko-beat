@@ -124,8 +124,7 @@ object Artwork {
     // priority: the cover on screen in the player (or its neighbours); asked
     // at once, without the small delay list rows wait.
     suspend fun song(song: Song, sizePx: Int, online: Boolean = true, priority: Boolean = false): Bitmap? {
-        // The Myket build never looks anything up on the network.
-        val online = online && !com.avikobeat.app.Flavor.localOnly
+        // 2.5.2: both builds look covers up online (the Myket build too).
         val bucket = bucket(sizePx)
         val key = "s:${song.id}:$bucket"
         peek("s:${song.id}", sizePx)?.let { return it }
@@ -318,7 +317,6 @@ object Artwork {
     private var retryJob: Job? = null
 
     private fun watchNetwork() {
-        if (com.avikobeat.app.Flavor.localOnly) return
         runCatching {
             val cm = appContext.getSystemService(ConnectivityManager::class.java)
             // A new default network (whatever it is: Wi-Fi, mobile data, a
@@ -360,10 +358,22 @@ object Artwork {
     val arrived: StateFlow<Int> = arrivedFlow.asStateFlow()
     private var arrivedJob: Job? = null
 
+    // 2.5.2: the first arrival is passed on at once (the playing song's cover
+    // reaches the notification with no wait); more within 600 ms are one
+    // later bump.
+    @Volatile private var lastArrivedAt = 0L
+
     private fun coverArrived() {
         if (arrivedJob?.isActive == true) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastArrivedAt >= 600) {
+            lastArrivedAt = now
+            arrivedFlow.value++
+            return
+        }
         arrivedJob = scope.launch {
             delay(600)
+            lastArrivedAt = android.os.SystemClock.elapsedRealtime()
             // Only the player, the mini bar and the notification listen to
             // this. Lists keep the 1.4.0 rule (they ask again only after a
             // network change or a timed retry): restarting every cover still
@@ -402,7 +412,6 @@ object Artwork {
         artist: String, title: String, allowNetwork: Boolean, durationSec: Int, album: String,
         priority: Boolean, songId: Long,
     ): File? {
-        val allowNetwork = allowNetwork && !com.avikobeat.app.Flavor.localOnly
         // Without an artist a title alone finds too many wrong covers.
         if (title.isBlank() || LibraryGrouping.isUnknown(artist)) return null
         val track = trackKey(songId, artist, title)
@@ -468,7 +477,9 @@ object Artwork {
         var last: Exception? = null
         for (u in CoverSearchJson.imageUrls(url, com.avikobeat.app.Nava.config.coverSourceOn("wsrv"))) {
             try {
-                val bytes = Http.bytes(u, 4 * 1024 * 1024, 2500, 5000)
+                // 2.5.2: straight and through our Worker at once (LookupNet).
+                val a = com.avikobeat.app.net.LookupNet.fetch(com.avikobeat.app.net.LookupNet.Kind.COVER, u, 4 * 1024 * 1024, 4_000, com.avikobeat.app.net.LookupNet::imageAnswer)
+                val bytes = a.body?.takeIf { com.avikobeat.app.net.LookupNet.imageAnswer(a.code, it) } ?: throw IOException("HTTP ${a.code} $u")
                 // Only real images are kept.
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -556,7 +567,7 @@ object Artwork {
         true
     }
 
-    fun isOnline(): Boolean = !com.avikobeat.app.Flavor.localOnly && runCatching {
+    fun isOnline(): Boolean = runCatching {
         val cm = appContext.getSystemService(ConnectivityManager::class.java)
         val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
         caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
