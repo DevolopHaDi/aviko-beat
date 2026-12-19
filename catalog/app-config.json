@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "serial": 19,
-  "updated": "2026-12-13T06:13:05Z",
+  "serial": 20,
+  "updated": "Sat 2026-12-19 9:33 AM (UTC+03:30)",
   "update": {
-    "latestVersionCode": 15,
-    "latestVersionName": "1.5.9",
+    "latestVersionCode": 19,
+    "latestVersionName": "2.5.2",
     "minVersionCode": 10,
-    "apkUrl": "https://github.com/DevolopHaDi/aviko-beat/releases/download/v1.5.9/Aviko-Beat-1.5.9-universal-release.apk",
+    "apkUrl": "https://github.com/DevolopHaDi/aviko-beat/releases/download/v2.5.2/Aviko-Beat-2.5.2-universal-release.apk",
     "notes": ""
   },
   "maintenance": {
