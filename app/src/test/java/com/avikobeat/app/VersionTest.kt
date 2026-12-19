@@ -7,10 +7,10 @@ import org.junit.Test
 // The version this branch releases, and the package (com.avikobeat.app since 2.5,
 // new release key; never changes again).
 class VersionTest {
-    @Test fun version252() {
+    @Test fun version253() {
         assertEquals("2.5.3", BuildConfig.VERSION_NAME)
         assertEquals(20, BuildConfig.VERSION_CODE)
-        assertEquals("۲.۵.۲", footerVersion(BuildConfig.VERSION_NAME, persian = true))
+        assertEquals("۲.۵.۳", footerVersion(BuildConfig.VERSION_NAME, persian = true))
     }
 
     @Test fun packageUnchanged() {

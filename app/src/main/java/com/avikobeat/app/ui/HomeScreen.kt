@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -123,7 +124,7 @@ fun HomeScreen(vm: MainViewModel, onMore: (Song) -> Unit, onGrant: () -> Unit, o
                                 Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).enterAnim(tracker, "mixCard", 1)) {
                                     TopPickCard(
                                         stringResource(R.string.home_daily_mix_sub), stringResource(R.string.home_daily_mix),
-                                        mix.take(3).joinToString("، ") { it.artist },
+                                        pluralStringResource(R.plurals.count_songs, mix.size, num(mix.size)),
                                         catalogArt(first), Brand.Accent,
                                         onClick = { vm.player.playCatalog(mix, 0) }, onPlay = { vm.player.playCatalog(mix, 0) },
                                         modifier = Modifier.fillMaxWidth(), width = 360.dp,

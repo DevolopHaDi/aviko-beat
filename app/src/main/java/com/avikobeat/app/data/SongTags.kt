@@ -14,7 +14,11 @@ object SongTags {
     // in brackets, the file name's title). artists: every artist the tags or
     // the title name, best first (deduplicated, never "unknown").
     // queries: (artist, title) pairs to ask the sources with, best first.
-    data class Clean(val titles: List<String>, val artists: List<String>, val queries: List<Query>) {
+    // artistTagDoubtful: the title names its own artist ("Fadaei - Migiri") and
+    // the artist tag names someone else ("Moltafet"), so the tag is likely the
+    // uploader or the site; an exact title with both lengths within 3 s may
+    // then stand in for an artist match (CoverMatch.matchSong).
+    data class Clean(val titles: List<String>, val artists: List<String>, val queries: List<Query>, val artistTagDoubtful: Boolean = false) {
         val title: String get() = titles.firstOrNull().orEmpty()
         val artist: String get() = artists.firstOrNull().orEmpty()
     }
@@ -116,6 +120,7 @@ object SongTags {
         val titles = ArrayList<String>()
         val artists = ArrayList<String>()
         val queries = ArrayList<Query>()
+        var doubtful = false
         fun addTitle(t: String) { if (t.isNotBlank() && titles.none { TextNorm.searchKey(it) == TextNorm.searchKey(t) }) titles += t }
         fun addArtist(a: String) { if (a.isNotBlank() && !isUnknown(a) && artists.none { TextNorm.searchKey(it) == TextNorm.searchKey(a) }) artists += a }
 
@@ -133,6 +138,7 @@ object SongTags {
             val tagMatches = titleArtist != null && tagArtists.any { a -> splitArtists(titleArtist).any { sameArtistName(a, it) } }
             val fromTitle = titleArtist?.let { splitArtists(it) }.orEmpty()
             if (titleArtist != null && !tagMatches) {
+                if (tagArtists.isNotEmpty() && fromTitle.isNotEmpty()) doubtful = true
                 fromTitle.forEach(::addArtist)
                 tagArtists.forEach(::addArtist)
             } else {
@@ -174,7 +180,7 @@ object SongTags {
                 ga.firstOrNull()?.let { queries += Query(it, gt) }
             }
         }
-        return Clean(titles, artists, queries.distinct().take(4))
+        return Clean(titles, artists, queries.distinct().take(4), doubtful)
     }
 
     // Like cleanTitle, but the " - " between an artist and a title stays.

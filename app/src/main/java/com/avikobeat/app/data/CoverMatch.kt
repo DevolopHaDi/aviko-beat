@@ -85,7 +85,8 @@ object CoverMatch {
     // When the song has no artist at all (unknown), the exact title with both
     // lengths known and within 3 s is enough, or a title tag that is exactly
     // their title and artist ("Dele Por Tiem") with the lengths within 3 s.
-    // A tag artist that names someone else is never overruled by the length.
+    // A tag artist that names someone else is overruled by the length only when
+    // the title itself names a different artist (an uploader in the artist tag).
     fun matchSong(tags: SongTags.Clean, durationSec: Int, theirArtist: String, theirTitle: String, theirDurationSec: Int): Double {
         if (tags.titles.isEmpty() || theirTitle.isBlank()) return 0.0
         val theirClean = SongTags.cleanTitle(theirTitle).ifEmpty { theirTitle }
@@ -94,7 +95,13 @@ object CoverMatch {
         val theirBase = baseTitle(theirClean)
         val titleOk = tags.titles.any { sameTitle(baseTitle(it), theirBase) }
         if (titleOk) {
-            if (tags.artists.isNotEmpty()) return if (theirArtist.isNotBlank() && SongTags.artistsOverlap(tags.artists, theirArtist)) 2.0 + d else 0.0
+            if (tags.artists.isNotEmpty()) {
+                if (theirArtist.isNotBlank() && SongTags.artistsOverlap(tags.artists, theirArtist)) return 2.0 + d
+                // The artist tag is likely the uploader (the title names another
+                // artist): the exact cleaned title with both lengths known and
+                // within 3 s is enough (the LRCLIB ?q=<title> retry).
+                return if (tags.artistTagDoubtful && d > 0.0 && baseTitle(tags.title).replace(" ", "").length >= 4) 1.0 + d else 0.0
+            }
             return if (d > 0.0 && baseTitle(tags.title).replace(" ", "").length >= 4) 1.0 + d else 0.0
         }
         if (tags.artists.isEmpty() && d > 0.0 && theirArtist.isNotBlank()) {

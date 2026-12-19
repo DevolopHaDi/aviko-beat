@@ -23,10 +23,11 @@ in the title (baseTitle then cut it to "big shaggy"), asked with the uploader as
   (equal, Finglish/Persian skeleton, or word containment: "Fadaei" in "Ashkan Fadaei"). With NO artist of our own:
   exact title with both lengths known and within 3 s, or a title tag that is exactly their title + artist words
   ("Dele Por Tiem" = Tiem "Dele Por") with the lengths within 3 s.
-  JUDGMENT CALL: the owner's "title + duration" fallback is applied only when the song has no artist. A tag artist that
-  names someone else is not overruled by length alone, because that would take Adele's "Hello" for a Lionel Richie
-  "Hello" of the same length and Shadmehr's "Taghdir" for a Mohsen Yeganeh one (existing tests). Song 4 needs no
-  fallback: the artist from the title ("Fadaei") matches.
+  Uploader in the artist tag (SongTags.Clean.artistTagDoubtful: the title names its own artist, "Fadaei - Migiri", and the
+  tag names someone else, "Moltafet"): the title's artist is asked first; if no answer names one of our artists, an exact
+  cleaned title with both lengths known and within 3 s is accepted (LRCLIB ?q=<title>, owner rule). A tag artist that names
+  someone else while the title has no artist of its own is NOT overruled by length (Adele "Hello" vs a Lionel Richie
+  "Hello"; Shadmehr vs Mohsen Yeganeh "Taghdir"; existing tests).
 - OnlineLyrics: get + search per query, plus LRCLIB /api/search?q=<artist title> and ?q=<title> (2 titles), at most 12
   requests raced as before; answers go through matchSong.
 - Covers: Artwork.onlineCover takes the song path; CoverFinder.find(tags): searching sources (Deezer, iTunes, MusicBrainz,
@@ -41,9 +42,12 @@ in the title (baseTitle then cut it to "big shaggy"), asked with the uploader as
   right on RTL lines, row by row for wrapped lines. The lyrics editor got a preview of the first 8 lines (string
   lyrics_preview) drawn the same way, and its text field uses TextDirection.Content. There is no separate full-screen
   lyrics screen: the player's lyrics mode (LyricsPane in NowPlaying) is the full-screen view.
+- Home: no artist names under mix cards (Myket home MixCard and the GitHub home daily-mix card show the number of songs
+  instead; MixCardTest.noArtistNamesUnderTheCard). Song tiles in the mix row still show each song's artist.
 - Tests: lyrics/RealTagsLookupTest (the 6 exact tag sets with real LRCLIB q-search and Deezer answers saved 19 Dec in
   fixtures/lyrics/lrclib_q_*.json and fixtures/deezer_*.json: 1,2,4,5 synced lyrics; 2,3,4,5 covers; 3 no lyrics and
   never "Gol Pari"; 6 only Tiem "Dele Por" (plain lyrics, cover) at the same length, never "Por Causa Dele" or "Dele Sir"),
+  uploaderTagFallsBackToExactTitleAndLength, plainOtherArtistIsNotOverruledByLength,
   lyrics/LyricsDirectionTest (LTR fill order, RTL, wrapped rows, mixed song, editor preview), db migration test,
   VersionTest 2.5.3 / 20.
 

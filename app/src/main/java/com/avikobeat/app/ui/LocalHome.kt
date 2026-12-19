@@ -137,7 +137,7 @@ fun MixCover(m: LocalMix, size: Dp, modifier: Modifier = Modifier, showTitle: Bo
 }
 
 // One mix: its cover (tap opens it), a 48 dp play button over it, and the
-// main artists under it, wrapping rather than cut.
+// number of its songs under it (no artist names, since 2.5.3).
 @Composable
 fun MixCard(m: LocalMix, size: Dp, onOpen: () -> Unit, onPlay: () -> Unit, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
@@ -157,8 +157,9 @@ fun MixCard(m: LocalMix, size: Dp, onOpen: () -> Unit, onPlay: () -> Unit, modif
             }
         }
         Spacer(Modifier.size(6.dp))
-        val sub = m.artists.joinToString("، ").ifBlank { pluralStringResource(R.plurals.count_songs, m.songs.size, num(m.songs.size)) }
-        Text(sub, style = MaterialTheme.typography.bodySmall, color = muted)
+        // 2.5.3: no artist names under a mix card, only how many songs it has.
+        val sub = pluralStringResource(R.plurals.count_songs, m.songs.size, num(m.songs.size))
+        Text(sub, style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.testTag("mix-sub-" + m.id))
     }
 }
 

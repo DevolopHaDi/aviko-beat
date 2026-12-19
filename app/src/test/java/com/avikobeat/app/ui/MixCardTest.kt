@@ -3,6 +3,7 @@ package com.avikobeat.app.ui
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.avikobeat.app.AppSettings
@@ -41,5 +42,16 @@ class MixCardTest {
         play.performClick()
         assertEquals(1, played)
         assertEquals(0, opened)
+    }
+
+    // 2.5.3: no artist names under a mix card, only its number of songs.
+    @Test fun noArtistNamesUnderTheCard() {
+        val m = LocalMix("genre-y", LocalMixKind.GENRE, "پاپ", listOf("خواننده ۱", "خواننده ۲"), songs)
+        rule.setContent {
+            NavaTheme(AppSettings()) { MixCard(m, 160.dp, {}, {}) }
+        }
+        assertEquals(0, rule.onAllNodesWithText("خواننده", substring = true).fetchSemanticsNodes().size)
+        rule.onNodeWithTag("mix-sub-genre-y").assertExists()
+        assertEquals(1, rule.onAllNodesWithText("آهنگ", substring = true).fetchSemanticsNodes().size)
     }
 }

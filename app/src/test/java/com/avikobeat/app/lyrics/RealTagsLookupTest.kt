@@ -218,4 +218,27 @@ class RealTagsLookupTest {
         assertEquals(listOf(SongTags.Query("Fadaei", "Migiri"), SongTags.Query("Moltafet", "Migiri")), qs)
         assertEquals(listOf(SongTags.Query("", "Dele Por Tiem")), com.avikobeat.app.art.CoverFinder.queriesFor("deezer", SongTags.clean(delePor.title, delePor.artist)))
     }
+
+    // ---- uploader in the artist tag: title + length fallback ----
+
+    @Test fun uploaderTagFallsBackToExactTitleAndLength() {
+        val tags = SongTags.clean(migiri.title, migiri.artist)
+        assertTrue(tags.artistTagDoubtful)
+        // An answer whose artist names neither "Fadaei" nor "Moltafet", same title, length within 3 s.
+        assertTrue(CoverMatch.matchSong(tags, migiri.sec, "Some Other Name", "Migiri", migiri.sec + 2) > 0.0)
+        // Length unknown or more than 3 s off: never.
+        assertEquals(0.0, CoverMatch.matchSong(tags, migiri.sec, "Some Other Name", "Migiri", 0), 0.0)
+        assertEquals(0.0, CoverMatch.matchSong(tags, migiri.sec, "Some Other Name", "Migiri", migiri.sec + 9), 0.0)
+        // Title not exactly the cleaned title: never.
+        assertEquals(0.0, CoverMatch.matchSong(tags, migiri.sec, "Some Other Name", "Migiri 2", migiri.sec), 0.0)
+    }
+
+    @Test fun plainOtherArtistIsNotOverruledByLength() {
+        // No artist in the title: the tag artist stands, a same-length song by someone else is refused.
+        val tags = SongTags.clean(golPari.title, golPari.artist)
+        assertFalse(tags.artistTagDoubtful)
+        assertEquals(0.0, CoverMatch.matchSong(tags, golPari.sec, "Someone Else", "Gol Pari 2", golPari.sec), 0.0)
+        assertFalse(SongTags.clean(bigShaggy.title, bigShaggy.artist).artistTagDoubtful)
+        assertFalse(SongTags.clean(tataloo.title, tataloo.artist).artistTagDoubtful)
+    }
 }
