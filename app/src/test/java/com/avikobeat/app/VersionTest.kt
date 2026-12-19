@@ -8,8 +8,8 @@ import org.junit.Test
 // new release key; never changes again).
 class VersionTest {
     @Test fun version252() {
-        assertEquals("2.5.2", BuildConfig.VERSION_NAME)
-        assertEquals(19, BuildConfig.VERSION_CODE)
+        assertEquals("2.5.3", BuildConfig.VERSION_NAME)
+        assertEquals(20, BuildConfig.VERSION_CODE)
         assertEquals("۲.۵.۲", footerVersion(BuildConfig.VERSION_NAME, persian = true))
     }
 

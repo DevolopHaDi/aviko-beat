@@ -42,8 +42,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.avikobeat.app.Nava
@@ -87,17 +87,38 @@ fun LyricsPane(vm: MainViewModel, ui: PlayerUi, now: NowItem, modifier: Modifier
         when {
             !done -> Unit
             lyrics is Lyrics.Synced -> SyncedLyrics(lyrics, vm, ui, Modifier.fillMaxSize())
-            lyrics is Lyrics.Plain -> Text(
+            lyrics is Lyrics.Plain -> PlainLyrics(
                 lyrics.text,
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
-                style = MaterialTheme.typography.titleLarge.copy(lineHeight = 36.sp),
-                color = White,
+                MaterialTheme.typography.titleLarge.copy(lineHeight = 36.sp),
+                White,
             )
             else -> LyricsEmpty(com.avikobeat.app.lyrics.LyricsRules.kind(song?.id, cat?.id), Modifier.fillMaxSize()) { editing = true }
         }
     }
     if (editing && target != null) LyricsEditorSheet(vm, target, now.art, now.title, now.subtitle) { editing = false }
 }
+
+// 2.5.3: one Text per line, each in its own direction (LyricsDirection),
+// so an English or Finglish line sits on the left and a Persian line on the
+// right whatever the app's language. Also used by the lyrics editor's preview.
+@Composable
+internal fun PlainLyrics(text: String, modifier: Modifier, style: androidx.compose.ui.text.TextStyle, color: Color) {
+    val lines = remember(text) { text.replace("\r\n", "\n").split('\n') }
+    val dirs = remember(lines) { com.avikobeat.app.lyrics.LyricsDirection.of(lines) }
+    Column(modifier) {
+        lines.forEachIndexed { k, line ->
+            Text(line, Modifier.fillMaxWidth(), style = directed(style, dirs[k]), color = color, textAlign = alignOf(dirs[k]))
+        }
+    }
+}
+
+// A line's own direction and side, not the app's (TextAlign.Start would
+// follow the app's right-to-left layout).
+internal fun directed(style: androidx.compose.ui.text.TextStyle, rtl: Boolean) =
+    style.copy(textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr)
+
+internal fun alignOf(rtl: Boolean) = if (rtl) TextAlign.Right else TextAlign.Left
 
 // No lyrics. A phone song: how lyrics get here, and «افزودن متن». A catalog
 // song: only a plain line, nothing to add.
@@ -116,12 +137,15 @@ internal fun LyricsEmpty(kind: com.avikobeat.app.lyrics.LyricsRules.Kind, modifi
 }
 
 // Lines scroll to keep the sung one a third of the way down; it is drawn
-// bright and fills from the start of the line (right for Persian, left for
-// English) as it is sung, word by word when the file has word times.
+// bright and fills from the start of the line as it is sung, word by word
+// when the file has word times. 2.5.3: the start is the line's own
+// (LyricsDirection): left for an English or Finglish line, right for a
+// Persian one, in either app language.
 @Composable
 private fun SyncedLyrics(lyrics: Lyrics.Synced, vm: MainViewModel, ui: PlayerUi, modifier: Modifier) {
     val pos = rememberPosition(vm.player, ui)
     val current by remember(lyrics) { derivedStateOf { lyrics.indexAt(pos.value + 120) } }
+    val dirs = remember(lyrics) { com.avikobeat.app.lyrics.LyricsDirection.of(lyrics.lines.map { it.text }) }
     val list = rememberLazyListState()
     val motion = LocalMotion.current
     var userAt by remember { mutableLongStateOf(0L) }
@@ -143,12 +167,13 @@ private fun SyncedLyrics(lyrics: Lyrics.Synced, vm: MainViewModel, ui: PlayerUi,
             itemsIndexed(lyrics.lines, key = { i, _ -> i }) { i, line ->
                 LyricRow(
                     line = line,
+                    rtl = dirs[i],
                     state = when {
                         i == current -> 0
                         i < current -> -1
                         else -> 1
                     },
-                    fill = { fillOf(lyrics, i, pos.value) },
+                    fill = { com.avikobeat.app.lyrics.LyricsFill.fraction(lyrics, i, pos.value) },
                     onClick = { vm.player.seekTo(line.timeMs) },
                 )
             }
@@ -156,30 +181,8 @@ private fun SyncedLyrics(lyrics: Lyrics.Synced, vm: MainViewModel, ui: PlayerUi,
     }
 }
 
-private fun fillOf(lyrics: Lyrics.Synced, i: Int, posMs: Long): Float {
-    val line = lyrics.lines[i]
-    val end = lyrics.endOf(i)
-    if (line.words.isNotEmpty()) {
-        val total = line.words.sumOf { it.text.length }.coerceAtLeast(1)
-        var before = 0
-        for ((k, w) in line.words.withIndex()) {
-            val wEnd = line.words.getOrNull(k + 1)?.startMs ?: end
-            if (posMs < w.startMs) return before.toFloat() / total
-            if (posMs < wEnd) {
-                val f = (posMs - w.startMs).toFloat() / (wEnd - w.startMs).coerceAtLeast(1)
-                return (before + w.text.length * f) / total
-            }
-            before += w.text.length
-        }
-        return 1f
-    }
-    // Line only: fill across most of the line's time.
-    val span = ((end - line.timeMs) * 0.85f).coerceAtLeast(400f)
-    return ((posMs - line.timeMs) / span).coerceIn(0f, 1f)
-}
-
 @Composable
-private fun LyricRow(line: LyricLine, state: Int, fill: () -> Float, onClick: () -> Unit) {
+private fun LyricRow(line: LyricLine, rtl: Boolean, state: Int, fill: () -> Float, onClick: () -> Unit) {
     val motion = LocalMotion.current
     val active = state == 0
     val softBlur = !motion.reduced && android.os.Build.VERSION.SDK_INT >= 31
@@ -208,34 +211,25 @@ private fun LyricRow(line: LyricLine, state: Int, fill: () -> Float, onClick: ()
             }
             return@Box
         }
-        val style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 27.sp, lineHeight = 38.sp)
+        val style = directed(MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 27.sp, lineHeight = 38.sp), rtl)
+        val align = alignOf(rtl)
         if (!active) {
-            Text(line.text, Modifier.fillMaxWidth(), style = style, color = if (state < 0) White else Dim, textAlign = TextAlign.Start)
+            Text(line.text, Modifier.fillMaxWidth(), style = style, color = if (state < 0) White else Dim, textAlign = align)
         } else {
             var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-            Text(line.text, Modifier.fillMaxWidth(), style = style, color = White.copy(alpha = 0.62f), textAlign = TextAlign.Start, onTextLayout = { layout = it })
+            Text(line.text, Modifier.fillMaxWidth(), style = style, color = White.copy(alpha = 0.62f), textAlign = align, onTextLayout = { layout = it })
             // The bright copy, revealed line by line up to the sung point.
             Text(
                 line.text,
                 Modifier.fillMaxWidth().drawWithContent {
                     val l = layout ?: return@drawWithContent drawContent()
-                    val f = fill()
-                    var total = 0f
-                    for (k in 0 until l.lineCount) total += l.getLineRight(k) - l.getLineLeft(k)
-                    var left = f * total
-                    for (k in 0 until l.lineCount) {
-                        val ll = l.getLineLeft(k)
-                        val lr = l.getLineRight(k)
-                        val w = lr - ll
-                        val take = left.coerceIn(0f, w)
-                        left -= take
-                        if (take <= 0f) break
-                        val rtl = l.getParagraphDirection(l.getLineStart(k)) == ResolvedTextDirection.Rtl
-                        val x0 = if (rtl) lr - take else ll
-                        clipRect(x0, l.getLineTop(k), x0 + take, l.getLineBottom(k)) { this@drawWithContent.drawContent() }
+                    // Each row fills from the line's own start side (LyricsDirection.reveal).
+                    val spans = (0 until l.lineCount).map { k -> l.getLineLeft(k) to l.getLineRight(k) }
+                    for ((k, x) in com.avikobeat.app.lyrics.LyricsDirection.reveal(spans, fill(), rtl).withIndex()) {
+                        clipRect(x.first, l.getLineTop(k), x.second, l.getLineBottom(k)) { this@drawWithContent.drawContent() }
                     }
                 },
-                style = style, color = White, textAlign = TextAlign.Start,
+                style = style, color = White, textAlign = align,
             )
         }
     }

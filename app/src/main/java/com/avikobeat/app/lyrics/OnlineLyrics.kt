@@ -1,9 +1,9 @@
 package com.avikobeat.app.lyrics
 
 import com.avikobeat.app.data.CoverMatch
-import com.avikobeat.app.data.FilenameParser
 import com.avikobeat.app.data.LibraryGrouping
 import com.avikobeat.app.data.Song
+import com.avikobeat.app.data.SongTags
 import com.avikobeat.app.data.TextNorm
 import com.avikobeat.app.data.Translit
 import com.avikobeat.app.net.LookupNet
@@ -70,35 +70,13 @@ object LyricsQuery {
         return persian(s).trim(' ', '-', '.', '|', ',')
     }
 
-    // At most three tries, best first: the cleaned tags; the same with
-    // half-spaces (ZWNJ) as spaces; then the file name's guess when the tags
-    // look like a file name, have no artist, or are in the other script
-    // (Persian tags on a file named in Finglish, or the other way round:
-    // LRCLIB has most Persian songs under Finglish names).
-    fun variants(song: Song): List<Query> {
-        val out = LinkedHashSet<Query>()
-        val tagsAreFileName = FilenameParser.looksLikeFileName(song.title, song.path)
-        var tagScriptPersian: Boolean? = null
-        if (!tagsAreFileName) {
-            val a = cleanArtist(song.artist)
-            val t = cleanTitle(song.title)
-            if (a.isNotEmpty() && t.isNotEmpty()) {
-                out += Query(a, t)
-                tagScriptPersian = Translit.isPersian(a + t)
-                if ('\u200C' in a || '\u200C' in t) out += Query(a.replace('\u200C', ' '), t.replace('\u200C', ' '))
-            }
-        }
-        val name = song.path.substringAfterLast('/').ifBlank { song.title }
-        if (name.isNotBlank()) {
-            val g = FilenameParser.parse(name)
-            val a = cleanArtist(g.artist)
-            val t = cleanTitle(g.title)
-            val otherScript = tagScriptPersian != null && Translit.isPersian(a + t) != tagScriptPersian
-            val useName = tagsAreFileName || LibraryGrouping.isUnknown(song.artist) || song.artist.isBlank() || otherScript
-            if (useName && a.isNotEmpty() && t.isNotEmpty()) out += Query(a, t)
-        }
-        return out.toList().take(3)
-    }
+    // 2.5.3: the tags cleaned by SongTags (artist split out of the title,
+    // notes and sites dropped, artists deduplicated, the file name for
+    // Persian-only or missing tags).
+    fun tags(song: Song): SongTags.Clean = SongTags.clean(song.title, song.artist, song.path)
+
+    // The (artist, title) pairs to ask with, best first (at most four).
+    fun variants(song: Song): List<Query> = tags(song).queries.map { Query(it.artist, it.title) }
 }
 
 // One record of an LRCLIB answer (/api/get gives one, /api/search a list).
@@ -220,11 +198,14 @@ object WordFile {
 // marks and case (Finglish against Persian through the consonant skeleton),
 // a remix / live / other version is never the original, and the lengths
 // agree within 3 seconds when both are known.
+// 2.5.3: the rule lives in CoverMatch.matchSong (covers use it too): the
+// cleaned title exactly, one of our artists among theirs, and the lengths
+// within 3 seconds; with no artist of our own, the title and a known length.
 object LyricsMatch {
-    fun accepts(song: Song, c: LyricsCandidate): Boolean {
+    fun accepts(song: Song, c: LyricsCandidate, tags: SongTags.Clean = LyricsQuery.tags(song)): Boolean {
         val ours = (song.durationMs / 1000).toInt()
         val theirs = Math.round(c.durationSec).toInt()
-        return LyricsQuery.variants(song).any { q -> CoverMatch.sameSong(q.artist, q.title, ours, c.artist, c.title, theirs) }
+        return CoverMatch.matchSong(tags, ours, c.artist, c.title, theirs) > 0.0
     }
 }
 
@@ -255,8 +236,8 @@ object LyricsPick {
     // the source order.
     val order: Comparator<Picked> = compareByDescending<Picked> { it.level }.thenBy { it.diff }.thenBy { it.source }
 
-    fun best(song: Song, candidates: List<LyricsCandidate>): Picked? =
-        candidates.filter { !it.instrumental && LyricsMatch.accepts(song, it) }.mapNotNull { lyricsOf(it, song) }.sortedWith(order).firstOrNull()
+    fun best(song: Song, candidates: List<LyricsCandidate>, tags: SongTags.Clean = LyricsQuery.tags(song)): Picked? =
+        candidates.filter { !it.instrumental && LyricsMatch.accepts(song, it, tags) }.mapNotNull { lyricsOf(it, song) }.sortedWith(order).firstOrNull()
 }
 
 // Leading lines that only repeat the artist or the title ("Adele - Hello",
@@ -332,6 +313,19 @@ class OnlineLyrics(
             },
             "$BASE/search?track_name=${enc(q.title)}&artist_name=${enc(q.artist)}",
         )
+
+        // 2.5.3: LRCLIB's free-text search, which finds songs listed under
+        // several artists ("Big Shaggy, Hatam, Masoud") or with a site name in
+        // the title; the answers still go through the strict match.
+        fun freeTextUrls(tags: SongTags.Clean): List<String> {
+            val out = ArrayList<String>()
+            tags.artists.firstOrNull()?.let { a -> out += "$BASE/search?q=" + enc("$a ${tags.title}") }
+            tags.titles.take(2).forEach { out += "$BASE/search?q=" + enc(it) }
+            return out
+        }
+
+        fun allUrls(tags: SongTags.Clean, durationSec: Int, album: String): List<String> =
+            (tags.queries.flatMap { urls(LyricsQuery.Query(it.artist, it.title), durationSec, album) } + freeTextUrls(tags)).distinct().take(12)
     }
 
     class Answer(val lyrics: Lyrics?)
@@ -348,11 +342,11 @@ class OnlineLyrics(
     // the next open or network change); Answer(null) is a kept miss.
     suspend fun lookup(song: Song, now: Long = System.currentTimeMillis()): Answer? {
         cached(song, now)?.let { return it }
-        val queries = LyricsQuery.variants(song)
-        if (queries.isEmpty()) return Answer(null).also { keep(song, null, now) }
+        val tags = LyricsQuery.tags(song)
+        if (tags.titles.isEmpty()) return Answer(null).also { keep(song, null, now) }
         val dur = (song.durationMs / 1000).toInt()
         val album = song.album.takeIf { !LibraryGrouping.isUnknown(it) }.orEmpty()
-        val urls = queries.flatMap { urls(it, dur, album) }.distinct()
+        val urls = allUrls(tags, dur, album)
         var best: LyricsPick.Picked? = null
         var answered = 0
         // The requests run on their own: a socket that only gives up at its
@@ -384,7 +378,7 @@ class OnlineLyrics(
                 n++
                 if (list == null) continue
                 answered++
-                val p = LyricsPick.best(song, list) ?: continue
+                val p = LyricsPick.best(song, list, tags) ?: continue
                 val b = best
                 if (b == null || LyricsPick.order.compare(p, b) < 0) best = p
                 val level = best?.level ?: 0

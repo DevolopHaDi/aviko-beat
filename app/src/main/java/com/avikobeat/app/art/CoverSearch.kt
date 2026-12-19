@@ -63,7 +63,8 @@ object CoverSearchJson {
     }
 
     fun musicBrainzUrl(artist: String, title: String): String {
-        val q = "recording:\"${title.replace("\"", "")}\" AND artist:\"${artist.replace("\"", "")}\""
+        // 2.5.3: a song with no artist asks with the title alone.
+        val q = "recording:\"${title.replace("\"", "")}\"" + if (artist.isBlank()) "" else " AND artist:\"${artist.replace("\"", "")}\""
         return "https://musicbrainz.org/ws/2/recording?fmt=json&limit=10&query=" + URLEncoder.encode(q, "UTF-8")
     }
 

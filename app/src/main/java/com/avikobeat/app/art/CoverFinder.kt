@@ -3,6 +3,9 @@ package com.avikobeat.app.art
 import com.avikobeat.app.Nava
 import com.avikobeat.app.catalog.Mirrors
 import com.avikobeat.app.data.CoverMatch
+import com.avikobeat.app.data.SongTags
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import com.avikobeat.app.net.Http
 import com.avikobeat.app.net.LookupNet
 import kotlinx.coroutines.Dispatchers
@@ -69,9 +72,9 @@ object CoverFinder {
     }
 
     // Strictly matching candidates of one source's answer, best first.
-    private fun matches(artist: String, title: String, durationSec: Int, album: String, list: List<CoverMatch.Candidate>?) =
+    private fun matches(tags: SongTags.Clean, durationSec: Int, album: String, list: List<CoverMatch.Candidate>?) =
         list.orEmpty()
-            .map { it to CoverMatch.score(artist, title, durationSec, album, it) }
+            .map { it to CoverMatch.scoreTags(tags, durationSec, album, it) }
             .filter { it.second > 0.0 }
             .sortedByDescending { it.second }
             .map { it.first }
@@ -103,7 +106,19 @@ object CoverFinder {
     fun available(name: String, now: Long = System.currentTimeMillis()): Boolean =
         name != "spotify" || Spotify.searchAvailable(now)
 
-    suspend fun find(artist: String, title: String, durationSec: Int, album: String): Result {
+    suspend fun find(artist: String, title: String, durationSec: Int, album: String): Result =
+        find(CoverMatch.tagsOf(artist, title), durationSec, album)
+
+    // 2.5.3: the searches ask with the cleaned tags: the first two (artist,
+    // title) pairs at once (the artist named in the title and the tag
+    // artist, when they differ), or the title alone when there is no artist.
+    // Sources that do not search (the catalog, the index) are read once.
+    fun queriesFor(name: String, tags: SongTags.Clean): List<SongTags.Query> {
+        val all = tags.queries.ifEmpty { listOf(SongTags.Query("", tags.title)) }
+        return if (name in setOf("catalog", "index", "spotify-link")) all.take(1) else all.take(2)
+    }
+
+    suspend fun find(tags: SongTags.Clean, durationSec: Int, album: String): Result {
         val cfg = Nava.config
         val active = sources.filter { s -> usable(s.name) && (s.name == "catalog" || (cfg.coverSourceOn(group(s.name)) && available(s.name))) }
         val n = active.size
@@ -113,8 +128,13 @@ object CoverFinder {
         val events = kotlinx.coroutines.channels.Channel<Int>(n)
         val jobs = active.mapIndexed { i, s ->
             lookups.launch {
-                val r = withTimeoutOrNull(PER_SOURCE_MS) { runCatching { s.fetch(artist, title) }.getOrNull() }
-                done[i] = matches(artist, title, durationSec, album, r)
+                val r = withTimeoutOrNull(PER_SOURCE_MS) {
+                    kotlinx.coroutines.coroutineScope {
+                        queriesFor(s.name, tags).map { q -> async(Dispatchers.IO) { runCatching { s.fetch(q.artist, q.title) }.getOrNull() } }
+                            .awaitAll().filterNotNull().takeIf { it.isNotEmpty() }?.flatten()
+                    }
+                }
+                done[i] = matches(tags, durationSec, album, r)
                 answered[i] = r != null
                 events.send(i)
             }

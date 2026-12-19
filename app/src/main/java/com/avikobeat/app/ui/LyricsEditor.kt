@@ -71,6 +71,8 @@ fun LyricsEditorSheet(vm: MainViewModel, target: LyricsTarget, art: ArtModel?, t
                 text, { text = it.take(LyricsInput.MAX_CHARS) },
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(min = 180.dp, max = 320.dp),
                 label = { Text(stringResource(R.string.lyrics_paste_hint)) },
+                // Each pasted line takes its own direction while typing.
+                textStyle = androidx.compose.material3.LocalTextStyle.current.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                 enabled = loaded,
             )
             if (text.isNotBlank()) {
@@ -79,6 +81,23 @@ fun LyricsEditorSheet(vm: MainViewModel, target: LyricsTarget, art: ArtModel?, t
                     Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
                     style = MaterialTheme.typography.bodySmall, color = muted,
                 )
+                // 2.5.3: a preview of the first lines as the player shows
+                // them, each in its own direction (left for English or
+                // Finglish, right for Persian), whatever the app's language.
+                val preview = remember(text) { previewLines(text) }
+                if (preview.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.lyrics_preview),
+                        Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium, color = muted,
+                    )
+                    PlainLyrics(
+                        preview.joinToString("\n"),
+                        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 2.dp),
+                        MaterialTheme.typography.bodyMedium,
+                        MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
             Spacer(Modifier.size(8.dp))
             MenuRow(Ic.file, stringResource(R.string.lyrics_pick_file)) {
@@ -110,3 +129,12 @@ fun LyricsEditorSheet(vm: MainViewModel, target: LyricsTarget, art: ArtModel?, t
         }
     }
 }
+
+// The first lines of what the editor holds, as the player would show them
+// (time tags left out).
+internal fun previewLines(text: String, max: Int = 8): List<String> =
+    when (val l = com.avikobeat.app.lyrics.LrcParser.parse(text)) {
+        is com.avikobeat.app.lyrics.Lyrics.Synced -> l.lines.filter { !it.isBreak && it.text.isNotBlank() }.map { it.text }
+        is com.avikobeat.app.lyrics.Lyrics.Plain -> l.text.lines().filter { it.isNotBlank() }
+        null -> emptyList()
+    }.take(max)

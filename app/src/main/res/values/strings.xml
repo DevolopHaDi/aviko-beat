@@ -259,6 +259,7 @@
     <string name="lyrics_paste_hint">متن ترانه</string>
     <string name="lyrics_kind_synced">زمان‌بندی دارد و همراه آهنگ جلو می‌رود</string>
     <string name="lyrics_kind_plain">متن ساده، بدون زمان‌بندی</string>
+    <string name="lyrics_preview">پیش‌نمایش</string>
     <string name="lyrics_pick_file">انتخاب فایل ‎.lrc‎ یا ‎.txt‎</string>
     <string name="lyrics_remove">حذف متنی که اضافه کردی</string>
     <string name="lyrics_remove_confirm">متنی که برای این آهنگ اضافه کردی حذف شود؟</string>

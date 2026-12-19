@@ -303,7 +303,7 @@ interface MusicDao {
         CatalogLikeEntity::class, CatalogLyricsEntity::class, CoverLookupEntity::class, SoundFeaturesEntity::class,
         LyricsLookupEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class NavaDatabase : RoomDatabase() {
@@ -362,7 +362,19 @@ abstract class NavaDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS: Array<androidx.room.migration.Migration> get() = arrayOf(DropStations, CatalogLikesAndLyrics, CoverLookups, SoundFeatures, LyricsLookups)
+        // 2.5.3: the cover and lyrics lookups match real download-site tags
+        // now (artist in the title, uploader as artist, duplicated artists),
+        // so the "nothing found" answers kept by earlier versions are dropped
+        // once and those songs are asked again. Found covers and lyrics, and
+        // everything the user saved, stay.
+        val RetryMisses = object : androidx.room.migration.Migration(6, 7) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("DELETE FROM `lyrics_lookups` WHERE `found` = 0")
+                db.execSQL("DELETE FROM `cover_lookups` WHERE `record` LIKE 'miss:%'")
+            }
+        }
+
+        val MIGRATIONS: Array<androidx.room.migration.Migration> get() = arrayOf(DropStations, CatalogLikesAndLyrics, CoverLookups, SoundFeatures, LyricsLookups, RetryMisses)
 
         // 1.2.0 removed the radio and its saved stations.
         val DropStations = object : androidx.room.migration.Migration(1, 2) {

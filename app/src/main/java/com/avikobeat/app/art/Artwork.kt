@@ -142,10 +142,10 @@ object Artwork {
         val seconds = (song.durationMs / 1000).toInt()
         // A cover already found online comes from disk at once; a new search
         // waits a moment so rows that only flash by while scrolling ask nothing.
-        val file = withContext(io) { onlineCover(song.artist, song.title, false, seconds, album, songId = song.id) }
+        val file = withContext(io) { onlineCover(song.artist, song.title, false, seconds, album, songId = song.id, path = song.path) }
             ?: if (online) {
                 if (!priority) delay(350)
-                onlineCover(song.artist, song.title, true, seconds, album, priority, song.id)
+                onlineCover(song.artist, song.title, true, seconds, album, priority, song.id, song.path)
             } else null
         file ?: return null
         val bmp = withContext(io) { decodeFile(file, bucket) } ?: return null
@@ -405,15 +405,19 @@ object Artwork {
     // Always on the disk threads: the records are in the database.
     suspend fun onlineCover(
         artist: String, title: String, allowNetwork: Boolean = true, durationSec: Int = 0, album: String = "",
-        priority: Boolean = false, songId: Long = -1,
-    ): File? = withContext(io) { onlineCoverOnDisk(artist, title, allowNetwork, durationSec, album, priority, songId) }
+        priority: Boolean = false, songId: Long = -1, path: String = "",
+    ): File? = withContext(io) { onlineCoverOnDisk(artist, title, allowNetwork, durationSec, album, priority, songId, path) }
 
     private suspend fun onlineCoverOnDisk(
         artist: String, title: String, allowNetwork: Boolean, durationSec: Int, album: String,
-        priority: Boolean, songId: Long,
+        priority: Boolean, songId: Long, path: String,
     ): File? {
-        // Without an artist a title alone finds too many wrong covers.
-        if (title.isBlank() || LibraryGrouping.isUnknown(artist)) return null
+        // 2.5.3: the tags cleaned (artist in the title, uploader as artist,
+        // "unknown"). Without any artist only a song of known length is looked
+        // up, and then only an exact title of the same length is taken.
+        if (title.isBlank()) return null
+        val tags = com.avikobeat.app.data.SongTags.clean(title, artist, path)
+        if (tags.titles.isEmpty() || (tags.artists.isEmpty() && durationSec <= 0)) return null
         val track = trackKey(songId, artist, title)
         val name = cacheName(artist, title)
         val legacy = File(coverDir, "$name.jpg")
@@ -426,7 +430,7 @@ object Artwork {
         // the same moment share one job instead of starting two.
         val job = inFlight.compute(track) { _, old ->
             old?.takeIf { !it.isCompleted } ?: scope.async(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
-                coverLookupJob(track, artist, title, durationSec, album)
+                coverLookupJob(track, tags, durationSec, album)
             }
         }!!
         job.start()
@@ -434,13 +438,13 @@ object Artwork {
         return job.await()
     }
 
-    private suspend fun coverLookupJob(track: String, artist: String, title: String, durationSec: Int, album: String): File? {
+    private suspend fun coverLookupJob(track: String, tags: com.avikobeat.app.data.SongTags.Clean, durationSec: Int, album: String): File? {
         val self = kotlinx.coroutines.currentCoroutineContext()[Job]
         return try {
             // Through the app's download gate (NetScheduler): at most two
             // cover jobs at a time, and none while a song buffers.
             lookupSlots.withPermit {
-                com.avikobeat.app.net.Net.scheduler.run(com.avikobeat.app.net.NetPriority.COVER) { lookup(track, artist, title, durationSec, album) }
+                com.avikobeat.app.net.Net.scheduler.run(com.avikobeat.app.net.NetPriority.COVER) { lookup(track, tags, durationSec, album) }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -452,11 +456,11 @@ object Artwork {
         }
     }
 
-    private suspend fun lookup(track: String, artist: String, title: String, durationSec: Int, album: String): File? {
+    private suspend fun lookup(track: String, tags: com.avikobeat.app.data.SongTags.Clean, durationSec: Int, album: String): File? {
         val r = store.resolve(
             track, System.currentTimeMillis(), networkChangedAt,
             find = {
-                val found = CoverFinder.find(artist, title, durationSec, album)
+                val found = CoverFinder.find(tags, durationSec, album)
                 CoverStore.Found(found.candidates.map { it.artUrl }, found.allAnswered)
             },
             fetch = ::fetchImage,
@@ -878,13 +882,13 @@ object Artwork {
         if (hasManual(song.id) || knownWithArt(song)) return false
         val album = song.album.takeIf { !LibraryGrouping.isUnknown(it) }.orEmpty()
         val seconds = (song.durationMs / 1000).toInt()
-        if (withContext(io) { onlineCover(song.artist, song.title, false, seconds, album, songId = song.id) } != null) return false
+        if (withContext(io) { onlineCover(song.artist, song.title, false, seconds, album, songId = song.id, path = song.path) } != null) return false
         val hasOwn = withContext(io) {
             if (knownWithoutArt(song) || embeddedBlocked(song)) false
             else localArt(song, 200) != null
         }
         if (hasOwn) { markWithArt(song); return false }
-        onlineCover(song.artist, song.title, true, seconds, album, songId = song.id)
+        onlineCover(song.artist, song.title, true, seconds, album, songId = song.id, path = song.path)
         return true
     }
 

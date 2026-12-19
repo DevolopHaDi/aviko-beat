@@ -1,3 +1,56 @@
+# 2.5.3 handoff (real download-site tags: covers and lyrics; lyrics direction per line)
+
+Version 2.5.3 / versionCode 20. Same repo, key, cert and push method as 2.5.2 below.
+
+## Owner report (19 Dec 2026)
+Real phone songs with no cover and no lyrics in 2.5.2 (title | artist as the phone shows them):
+1 "Big Shaggy - Pole Rap (Official Music Video)" | "Big Shaggy"; 2 "Amir Tataloo - Too Koocheye Ma Ham Aroosi Mishe
+( امیر تتلو - تو کوچه ی ما هم عروسی میشه )" | "Amir Tataloo"; 3 "Gol Pari 2" | "Armin Nosrati"; 4 "Fadaei - Migiri" |
+"Moltafet" (uploader); 5 "Harki Be Ma Resid 2" | "Amir Tataloo, Amir Tataloo, Hasan Baba, Amir Tataloo,";
+6 "Dele Por Tiem" | "هنرمند ناشناس". The data exists on LRCLIB (q search) and Deezer; 2.5.2's cleanup kept "Big Shaggy -"
+in the title (baseTitle then cut it to "big shaggy"), asked with the uploader as artist, and compared whole artist strings.
+
+## What changed
+- data/SongTags.kt (new): one cleanup for both lookups. Title: "Artist - Title" / "Artist – Title" split out (not when the
+  right side is a version note like "Live"), "(Official Music Video)", "(Official Video/Audio)", "(Lyric Video)",
+  "[...site.com]", "From xxx.com", bitrate, track number, feat.; a trailing Persian copy in brackets becomes another title
+  (with its own Persian artist) to ask with; version notes ("(Remix)") and numbers ("Gol Pari 2") stay. Artist: split on
+  , ، ; / & + feat. ft. featuring x vs and و, deduplicated; "unknown", "<unknown>", "هنرمند ناشناس" etc. are missing.
+  When the tag artist does not match the artist in the title, the title's artist goes first and both are asked.
+  Persian-only tags, file-name titles or no artist: the file name's guess is added. Up to 4 (artist, title) queries.
+- CoverMatch.matchSong (covers and lyrics alike): same version ("Original Mix" counts as original), lengths within 3 s when
+  both known, cleaned title exactly one of ours (letter forms / Finglish folded), one of our artists among theirs
+  (equal, Finglish/Persian skeleton, or word containment: "Fadaei" in "Ashkan Fadaei"). With NO artist of our own:
+  exact title with both lengths known and within 3 s, or a title tag that is exactly their title + artist words
+  ("Dele Por Tiem" = Tiem "Dele Por") with the lengths within 3 s.
+  JUDGMENT CALL: the owner's "title + duration" fallback is applied only when the song has no artist. A tag artist that
+  names someone else is not overruled by length alone, because that would take Adele's "Hello" for a Lionel Richie
+  "Hello" of the same length and Shadmehr's "Taghdir" for a Mohsen Yeganeh one (existing tests). Song 4 needs no
+  fallback: the artist from the title ("Fadaei") matches.
+- OnlineLyrics: get + search per query, plus LRCLIB /api/search?q=<artist title> and ?q=<title> (2 titles), at most 12
+  requests raced as before; answers go through matchSong.
+- Covers: Artwork.onlineCover takes the song path; CoverFinder.find(tags): searching sources (Deezer, iTunes, MusicBrainz,
+  WordPress sites, Spotify) ask with the first two queries at once (or the title alone when there is no artist); a song
+  without an artist is looked up only when its length is known. MusicBrainz query without artist when there is none.
+- db 6 -> 7 (RetryMisses): deletes lyrics_lookups with found = 0 and cover_lookups records "miss:%" once; found answers
+  and the user's lyrics stay (LikesAndLyricsDbTest.updateTo253ForgetsOldMissesOnly).
+- Lyrics direction per line (lyrics/LyricsDirection.kt): first strong character (bidi P2, isolates skipped) decides;
+  lines with no letters take the previous line's direction. Player lyrics (synced rows and plain lyrics, now one Text
+  per line) use TextDirection.Ltr/Rtl and TextAlign.Left/Right explicitly (not Start, which follows the app's RTL
+  layout); the sung fill (LyricsDirection.reveal + LyricsFill.fraction) grows from the left on LTR lines and from the
+  right on RTL lines, row by row for wrapped lines. The lyrics editor got a preview of the first 8 lines (string
+  lyrics_preview) drawn the same way, and its text field uses TextDirection.Content. There is no separate full-screen
+  lyrics screen: the player's lyrics mode (LyricsPane in NowPlaying) is the full-screen view.
+- Tests: lyrics/RealTagsLookupTest (the 6 exact tag sets with real LRCLIB q-search and Deezer answers saved 19 Dec in
+  fixtures/lyrics/lrclib_q_*.json and fixtures/deezer_*.json: 1,2,4,5 synced lyrics; 2,3,4,5 covers; 3 no lyrics and
+  never "Gol Pari"; 6 only Tiem "Dele Por" (plain lyrics, cover) at the same length, never "Por Causa Dele" or "Dele Sir"),
+  lyrics/LyricsDirectionTest (LTR fill order, RTL, wrapped rows, mixed song, editor preview), db migration test,
+  VersionTest 2.5.3 / 20.
+
+## Not verified
+- Not on the owner's phone: real durations of these files (tests use the sources' lengths), and the look of LTR lines
+  in the player on a device.
+
 # 2.5.2 handoff (online lyrics, Myket online lookups, Worker lookup proxy)
 
 Repo DevolopHaDi/aviko-beat, package com.avikobeat.app, release cert SHA-256 f7ce4378...1961 (since 2.5),

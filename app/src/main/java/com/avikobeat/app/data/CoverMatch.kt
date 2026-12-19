@@ -41,38 +41,72 @@ object CoverMatch {
     fun isGenericPicture(url: String): Boolean = url.isBlank() || genericPicture.containsMatchIn(url)
 
     // 0 = rejected; above 0 = accepted, higher is better.
-    fun score(artist: String, title: String, durationSec: Int, album: String, c: Candidate): Double {
+    fun score(artist: String, title: String, durationSec: Int, album: String, c: Candidate): Double =
+        scoreTags(tagsOf(artist, title), durationSec, album, c)
+
+    // Plain artist and title (already the song's own) as cleaned tags.
+    fun tagsOf(artist: String, title: String): SongTags.Clean {
+        val t = SongTags.cleanTitle(title).ifEmpty { title.trim() }
+        val a = SongTags.splitArtists(artist)
+        return SongTags.Clean(listOf(t).filter { it.isNotBlank() }, a, a.take(1).map { SongTags.Query(it, t) })
+    }
+
+    // 2.5.3: the rule for cleaned tags (SongTags), covers and lyrics alike.
+    fun scoreTags(tags: SongTags.Clean, durationSec: Int, album: String, c: Candidate): Double {
         if (isGenericPicture(c.artUrl)) return 0.0
-        val t = baseTitle(title)
-        if (t.isEmpty() || LibraryGrouping.isUnknown(artist) || artist.isBlank()) return 0.0
-        val ours = versionsIn(TextNorm.searchKey(title))
+        if (tags.titles.isEmpty()) return 0.0
         if (c.artist.isBlank() && c.title.isBlank()) {
-            if (c.combined.isBlank()) return 0.0
-            val theirsKey = TextNorm.searchKey(c.combined)
-            if (versionsIn(theirsKey) != ours) return 0.0
-            if (!combinedMatches(artist, title, c.combined)) return 0.0
+            // A page title where artist and title are not separated: only with an artist of our own.
+            if (c.combined.isBlank() || tags.artists.isEmpty()) return 0.0
+            val ours = versionsIn(versionKey(tags.title))
+            if (versionsIn(versionKey(c.combined)) != ours) return 0.0
+            if (tags.artists.none { a -> tags.titles.any { t -> combinedMatches(a, t, c.combined) } }) return 0.0
             val d = durationBonus(durationSec, c.durationSec) ?: return 0.0
             return 1.5 + d
         }
-        if (versionsIn(TextNorm.searchKey(c.title)) != ours) return 0.0
-        if (!sameTitle(t, baseTitle(c.title))) return 0.0
-        if (!sameArtist(artist, c.artist)) return 0.0
-        val d = durationBonus(durationSec, c.durationSec) ?: return 0.0
+        val m = matchSong(tags, durationSec, c.artist, c.title, c.durationSec)
+        if (m <= 0.0) return 0.0
         val a = if (album.isNotBlank() && c.album.isNotBlank() && Translit.sameName(album, c.album)) 0.3 else 0.0
-        return 2.0 + d + a
+        return m + a
     }
 
-    // 2.5.2: the same rule for a lyrics answer (no picture to check): the
-    // title and the artist match, the same version (no remix or live for
-    // the original), and the lengths within 3 seconds when both are known.
-    fun sameSong(artist: String, title: String, durationSec: Int, theirArtist: String, theirTitle: String, theirDurationSec: Int): Boolean {
-        val t = baseTitle(title)
-        if (t.isEmpty() || LibraryGrouping.isUnknown(artist) || artist.isBlank() || theirArtist.isBlank()) return false
-        if (versionsIn(TextNorm.searchKey(theirTitle)) != versionsIn(TextNorm.searchKey(title))) return false
-        if (!sameTitle(t, baseTitle(theirTitle))) return false
-        if (!sameArtist(artist, theirArtist)) return false
-        return durationBonus(durationSec, theirDurationSec) != null
+    // 2.5.2: the same rule for a lyrics answer (no picture to check).
+    fun sameSong(artist: String, title: String, durationSec: Int, theirArtist: String, theirTitle: String, theirDurationSec: Int): Boolean =
+        matchSong(tagsOf(artist, title), durationSec, theirArtist, theirTitle, theirDurationSec) > 0.0
+
+    // 2.5.3: whether an answer (artist, title, length) is this song.
+    //  - the same version (a remix, live or instrumental is never the original;
+    //    "Original Mix" counts as the original);
+    //  - the lengths within 3 s when both are known (always);
+    //  - the cleaned title exactly one of our titles (Persian letter forms
+    //    and Finglish folded; "Gol Pari 2" is not "Gol Pari");
+    //  - and one of our artists among theirs ("Big Shaggy" in "Big Shaggy,
+    //    Hatam, Masoud"; "Fadaei" in "Ashkan Fadaei").
+    // When the song has no artist at all (unknown), the exact title with both
+    // lengths known and within 3 s is enough, or a title tag that is exactly
+    // their title and artist ("Dele Por Tiem") with the lengths within 3 s.
+    // A tag artist that names someone else is never overruled by the length.
+    fun matchSong(tags: SongTags.Clean, durationSec: Int, theirArtist: String, theirTitle: String, theirDurationSec: Int): Double {
+        if (tags.titles.isEmpty() || theirTitle.isBlank()) return 0.0
+        val theirClean = SongTags.cleanTitle(theirTitle).ifEmpty { theirTitle }
+        if (versionsIn(versionKey(theirTitle)) != versionsIn(versionKey(tags.title))) return 0.0
+        val d = durationBonus(durationSec, theirDurationSec) ?: return 0.0
+        val theirBase = baseTitle(theirClean)
+        val titleOk = tags.titles.any { sameTitle(baseTitle(it), theirBase) }
+        if (titleOk) {
+            if (tags.artists.isNotEmpty()) return if (theirArtist.isNotBlank() && SongTags.artistsOverlap(tags.artists, theirArtist)) 2.0 + d else 0.0
+            return if (d > 0.0 && baseTitle(tags.title).replace(" ", "").length >= 4) 1.0 + d else 0.0
+        }
+        if (tags.artists.isEmpty() && d > 0.0 && theirArtist.isNotBlank()) {
+            val theirArtists = SongTags.splitArtists(theirArtist).ifEmpty { listOf(theirArtist) }
+            if (tags.titles.any { t -> theirArtists.any { a -> combinedMatches(a, theirBase, t) } }) return 1.0 + d
+        }
+        return 0.0
     }
+
+    // Version words are looked for without "Original Mix" / "Original Version" (that is the original).
+    private fun versionKey(s: String): String =
+        TextNorm.searchKey(s).replace(Regex("\\boriginal (?:mix|version)\\b"), " ")
 
     // null when both lengths are known and differ by more than 3 s.
     private fun durationBonus(ours: Int, theirs: Int): Double? = when {
@@ -102,11 +136,7 @@ object CoverMatch {
             .let { listOf(it) + s.split(',', '&', '،', '/', ';').map { p -> TextNorm.searchKey(p) } }
             .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
-    fun sameArtist(a: String, b: String): Boolean {
-        val xs = artistsOf(a)
-        val ys = artistsOf(b) + TextNorm.searchKey(b).split(Regex("\\s(و|and)\\s")).map { it.trim() }
-        return xs.any { x -> ys.any { y -> x == y || Translit.sameName(x, y) } }
-    }
+    fun sameArtist(a: String, b: String): Boolean = SongTags.artistsOverlap(SongTags.splitArtists(a).ifEmpty { listOf(a) }, b)
 
     // The words of a page title, without "download song ... named", must be
     // exactly the artist's and the title's words (either order).

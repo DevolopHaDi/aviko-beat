@@ -86,7 +86,39 @@ class LikesAndLyricsDbTest {
         assertNull(d2.lyricsLookup("lrc:none"))
         // The user's own lyrics are untouched by the lookups.
         assertEquals("[00:01.00]hi", d2.lyrics(77))
-        assertEquals(6, again.openHelper.readableDatabase.version)
+        assertEquals(7, again.openHelper.readableDatabase.version)
         again.close()
+    }
+
+    // 2.5.3: database 6 -> 7 drops the "nothing found" lookups of earlier
+    // versions once (so songs with download-site tags are asked again) and
+    // keeps found lyrics, found covers and the user's own lyrics.
+    @Test fun updateTo253ForgetsOldMissesOnly() = runBlocking {
+        val name = "migrate-misses-test.db"
+        context.getDatabasePath(name).delete()
+        val db = open(name)
+        val dao = db.dao()
+        dao.putLyricsLookup(LyricsLookupEntity("lrc:found", "[00:01.000]hi", true, 1))
+        dao.putLyricsLookup(LyricsLookupEntity("lrc:miss", null, false, 2))
+        dao.putCoverLookup(CoverLookupEntity("id:1", "url:https://x/y.jpg", 3))
+        dao.putCoverLookup(CoverLookupEntity("id:2", "miss:1,1000,1", 4))
+        db.openHelper.writableDatabase.execSQL("INSERT OR REPLACE INTO lyrics VALUES (77, '[00:01.00]mine')")
+        // As a 2.5.2 database (version 6).
+        db.openHelper.writableDatabase.version = 6
+        db.close()
+        val again = open(name)
+        val d2 = again.dao()
+        assertEquals(7, again.openHelper.readableDatabase.version)
+        assertEquals("[00:01.000]hi", d2.lyricsLookup("lrc:found")?.text)
+        assertNull(d2.lyricsLookup("lrc:miss"))
+        assertEquals("url:https://x/y.jpg", d2.coverLookup("id:1"))
+        assertNull(d2.coverLookup("id:2"))
+        assertEquals("[00:01.00]mine", d2.lyrics(77))
+        // Opened again: nothing more is dropped.
+        d2.putLyricsLookup(LyricsLookupEntity("lrc:miss2", null, false, 5))
+        again.close()
+        val third = open(name)
+        assertEquals(false, third.dao().lyricsLookup("lrc:miss2")?.found)
+        third.close()
     }
 }
