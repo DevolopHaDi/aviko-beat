@@ -55,6 +55,22 @@ in the title (baseTitle then cut it to "big shaggy"), asked with the uploader as
 - Not on the owner's phone: real durations of these files (tests use the sources' lengths), and the look of LTR lines
   in the player on a device.
 
+## Released 2.5.3
+
+- Tag v2.5.3 (annotated, tag object 6bd90a0d92bb9aefd9c9a5208ec0cdc59c32dd28) on main 99f0663c7f626de8fd7f48cf665f99cbf6fe2703,
+  released 2026-12-19. CI 50457246796 (wip-2.5.3, 195a251: red, VersionTest footer still 2.5.2; fixed in 99f0663),
+  CI 50458271294 (wip-2.5.3) and 50460547816 (main) green in all jobs (build, unit, Myket, lint, emulator incl. Myket install
+  check, macrobenchmark); Release build 50462678825 green. Release https://github.com/DevolopHaDi/aviko-beat/releases/tag/v2.5.3 (Latest).
+- Assets: arm64-v8a 3017363 B, armeabi-v7a 3012855 B, universal 3113235 B, myket 3162811 B, SHA256SUMS 410 B. SHA256SUMS
+  checked; all four v2+v3 signed with cert f7ce4378...1961; com.avikobeat.app, versionCode 20, versionName 2.5.3;
+  INTERNET, ACCESS_NETWORK_STATE and USE_FULL_SCREEN_INTENT present, no RECEIVE_BOOT_COMPLETED.
+- catalog/app-config.json on main: serial 21, latestVersionName 2.5.3, latestVersionCode 20, apkUrl = v2.5.3 universal APK;
+  minVersionCode (10) and kill switch unchanged.
+- NOT DONE: Worker KV copy (namespace cf5829317afc43189a436bb617bdac96, key catalog/app-config.json). On 19 Dec the
+  Cloudflare token still verified as active (/user/tokens/verify) but /accounts, /user and /zones answered 9109 "User was
+  deactivated" and /memberships "Authentication error", so no account id and no KV write. The Worker still serves serial 20
+  (2.5.2). Copy catalog/app-config.json to KV once the Cloudflare account works again (dashboard or API).
+
 # 2.5.2 handoff (online lyrics, Myket online lookups, Worker lookup proxy)
 
 Repo DevolopHaDi/aviko-beat, package com.avikobeat.app, release cert SHA-256 f7ce4378...1961 (since 2.5),
