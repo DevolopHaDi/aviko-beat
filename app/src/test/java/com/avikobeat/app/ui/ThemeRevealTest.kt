@@ -86,7 +86,6 @@ class ThemeRevealTest {
         var dark by mutableStateOf(true)
         var shown: Boolean? = null
         var background = androidx.compose.ui.graphics.Color.Unspecified
-        rule.mainClock.autoAdvance = false
         rule.setContent {
             ThemeRevealHost(wantDark = dark, reduceMotion = true, onScreen = { true }) { d ->
                 shown = d
@@ -96,15 +95,17 @@ class ThemeRevealTest {
                 }
             }
         }
-        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
         assertEquals(true, shown)
         val darkBackground = background
         ThemeReveal.noteTap(Offset(10f, 10f))
         ThemeReveal.requestFromApp(fromCenter = false)
+        val start = rule.mainClock.currentTime
         dark = false
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
         assertEquals(false, shown)
+        // At once: no 450 ms animation ran on the test clock.
+        assertTrue(rule.mainClock.currentTime - start < ThemeReveal.DURATION_MS)
         assertTrue(background != darkBackground)
     }
 }
