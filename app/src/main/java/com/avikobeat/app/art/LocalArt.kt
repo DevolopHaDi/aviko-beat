@@ -8,7 +8,7 @@ import java.io.FileNotFoundException
 
 // Where a phone song's own cover comes from (1.5.8; owner report: some phone
 // songs showed no cover although they have one). One resolver for every
-// place a cover is drawn: lists, the player, mix covers, the lock player and
+// place a cover is drawn: lists, the player, mix covers, the lock screen controls and
 // the media notification all go through Artwork.song, which asks this.
 //
 // Causes found in 1.5.7: on Android 10+ only MediaStore's thumbnail was

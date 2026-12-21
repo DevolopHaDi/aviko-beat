@@ -18,7 +18,7 @@
 • میکس‌های روزانه: هر روز چند میکس تازه از آهنگ‌هایی که صدایشان به هم نزدیک است، با آهنگ‌هایی که بیشتر گوش می‌دهی.
 • میکس‌های حال‌وهوا: مهمانی، تمرکز، شبانه و آرام، حال خوب، دلتنگی، انرژی و ورزش، آرام.
 • رادیوی آهنگ‌های مشابه: از منوی هر آهنگ، فهرستی از آهنگ‌هایی که صدایشان شبیه آن است.
-• پخش‌کنندهٔ روی صفحهٔ قفل: کاور بزرگ و دکمه‌های پخش، بدون باز کردن قفل گوشی (قابل خاموش کردن در تنظیمات).
+• کنترل پخش از روی صفحهٔ قفل: کاور، دکمه‌های پخش، پسند و تکرار در اعلان پخش.
 • کتابخانه: آهنگ‌ها، آلبوم‌ها، خواننده‌ها، پوشه‌ها و فهرست‌های پخش خودت.
 • جست‌وجوی سریع، حتی با فینگلیش.
 • صف پخش با جابه‌جا کردن آهنگ‌ها، پخش تصادفی و تکرار، تایمر خواب و سرعت پخش.
@@ -34,7 +34,7 @@
 Aviko Beat is a light, offline player for the songs on your phone. No account, no ads, nothing collected.
 It listens to your songs on the phone itself (tempo, energy, loudness, mood) and builds daily mixes,
 mood mixes (party, focus, night, feel-good, wistful, energy, calm) and a "similar songs" radio from
-how they actually sound. Lock-screen player, library by songs/albums/artists/folders/playlists,
+how they actually sound. Lock-screen playback controls, library by songs/albums/artists/folders/playlists,
 fast search, queue editing, sleep timer, speed, lyrics from .lrc files, equalizer, dark and light
 themes, Persian and English. Contact: Thehadimoradi@gmail.com
 

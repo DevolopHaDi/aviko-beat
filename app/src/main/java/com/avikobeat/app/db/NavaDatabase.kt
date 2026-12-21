@@ -303,7 +303,7 @@ interface MusicDao {
         CatalogLikeEntity::class, CatalogLyricsEntity::class, CoverLookupEntity::class, SoundFeaturesEntity::class,
         LyricsLookupEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class NavaDatabase : RoomDatabase() {
@@ -374,7 +374,21 @@ abstract class NavaDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS: Array<androidx.room.migration.Migration> get() = arrayOf(DropStations, CatalogLikesAndLyrics, CoverLookups, SoundFeatures, LyricsLookups, RetryMisses)
+        // 2.5.4: online lyrics kept by 2.5.3 and earlier may be another
+        // song's (2.5.3 took English lyrics named "Benji" for "Benji Ft Koorosh
+        // - Bade To"), and covers not found then may be found now (channels
+        // as artists, "|" titles, versions). Every kept online lyrics answer
+        // (found or not) and every kept cover miss is dropped once; the
+        // lyrics the user wrote (table lyrics), lyrics inside files and .lrc
+        // files are not in lyrics_lookups and stay, as do found covers.
+        val ForgetOnlineLyrics = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("DELETE FROM `lyrics_lookups`")
+                db.execSQL("DELETE FROM `cover_lookups` WHERE `record` LIKE 'miss:%'")
+            }
+        }
+
+        val MIGRATIONS: Array<androidx.room.migration.Migration> get() = arrayOf(DropStations, CatalogLikesAndLyrics, CoverLookups, SoundFeatures, LyricsLookups, RetryMisses, ForgetOnlineLyrics)
 
         // 1.2.0 removed the radio and its saved stations.
         val DropStations = object : androidx.room.migration.Migration(1, 2) {

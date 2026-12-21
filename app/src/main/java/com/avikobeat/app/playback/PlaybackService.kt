@@ -106,17 +106,6 @@ class PlaybackService : MediaSessionService() {
                 refreshLikeButton()
             }
         }
-        lockLauncher = LockScreenLauncher(
-            this,
-            // Sound actually coming out, or paused by the person within the
-            // session; never while held by a call or another app
-            // (playWhenReady stays true then), never once ended or stopped.
-            playing = { lockActive() },
-            hasMedia = { player.mediaItemCount > 0 },
-            enabled = { Settings.value.lockScreenPlayer },
-            itemId = { player.currentMediaItem?.mediaId },
-        ).also { it.sync(lockActive()) }
-
         scope.launch { Settings.flow.collectLatest { AudioEffects.apply() } }
         // A cover saved after the song started (a late lookup or download)
         // reaches the notification too.
@@ -141,32 +130,6 @@ class PlaybackService : MediaSessionService() {
     }
 
     @Volatile private var likedKeys: Set<String> = emptySet()
-    private var lockLauncher: LockScreenLauncher? = null
-    private val pauseClock = PauseClock()
-    private var lockExpiry: Job? = null
-    private var expiryFor: Long? = null
-
-    private fun lockActive(): Boolean = LockScreenRules.active(
-        player.isPlaying, player.playWhenReady, player.playbackState, player.mediaItemCount > 0,
-        pauseClock.pausedAt, SystemClock.elapsedRealtime(),
-    ) || LockScreenRules.betweenSongs(player.playWhenReady, player.playbackState, player.mediaItemCount > 0)
-
-    // The lock player listens for the screen only while a song plays or is
-    // paused within the session; a pause ends its listening after
-    // PAUSED_KEEP_MS even if nothing else happens.
-    private fun syncLockPlayer(p: Player) {
-        pauseClock.onState(p.isPlaying, p.playWhenReady, p.playbackState, p.mediaItemCount > 0, SystemClock.elapsedRealtime())
-        lockLauncher?.sync(lockActive())
-        val paused = pauseClock.pausedAt
-        if (paused != expiryFor) {
-            expiryFor = paused
-            lockExpiry?.cancel()
-            lockExpiry = if (paused == null) null else scope.launch {
-                delay(LockScreenRules.PAUSED_KEEP_MS + 1_000)
-                lockLauncher?.sync(lockActive())
-            }
-        }
-    }
     private var shownLike: Boolean? = null
 
     private fun currentLiked(): Boolean =
@@ -254,7 +217,6 @@ class PlaybackService : MediaSessionService() {
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             onNetEvents(player)
-            syncLockPlayer(player)
         }
 
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -560,7 +522,6 @@ class PlaybackService : MediaSessionService() {
         NetPlayback.setRetrying(false)
         scope.cancel()
         AudioEffects.release()
-        lockLauncher?.stop()
         session?.run {
             player.release()
             release()

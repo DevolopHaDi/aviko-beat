@@ -7,12 +7,4 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
-
-    <!-- The lock screen player: the player's dark colour from the very first
-         frame of its window, no open/close animation (it is part of the
-         lock screen). -->
-    <style name="Theme.Nava.Lock" parent="Theme.Nava">
-        <item name="android:windowBackground">@android:color/black</item>
-        <item name="android:windowAnimationStyle">@null</item>
-    </style>
 </resources>

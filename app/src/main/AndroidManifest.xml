@@ -15,9 +15,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- The optional player over the lock screen (Settings). Granted at install up
-         to Android 13, no prompt; on 14 and later the phone's setting decides. -->
-    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- 2.5.4: no player over the lock screen any more, so no full-screen
+         intent; removed even if a library asks for it. The media notification
+         keeps the lock screen controls. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" tools:node="remove" />
 
     <application
         android:name=".NavaApp"
@@ -51,21 +52,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
-
-        <!-- Only over the lock screen while a song plays; never opens the app.
-             Kept (not noHistory) so it stays the lock's top window across
-             screen off and on; never turns the screen on. -->
-        <activity
-            android:name=".LockScreenActivity"
-            android:exported="false"
-            android:showWhenLocked="true"
-            android:turnScreenOn="false"
-            android:excludeFromRecents="true"
-            android:taskAffinity="com.avikobeat.app.lockscreen"
-            android:launchMode="singleTask"
-            android:theme="@style/Theme.Nava.Lock"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
-            tools:targetApi="27" />
 
         <service
             android:name=".playback.PlaybackService"

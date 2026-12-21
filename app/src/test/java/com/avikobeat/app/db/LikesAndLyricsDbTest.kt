@@ -86,7 +86,7 @@ class LikesAndLyricsDbTest {
         assertNull(d2.lyricsLookup("lrc:none"))
         // The user's own lyrics are untouched by the lookups.
         assertEquals("[00:01.00]hi", d2.lyrics(77))
-        assertEquals(7, again.openHelper.readableDatabase.version)
+        assertEquals(8, again.openHelper.readableDatabase.version)
         again.close()
     }
 
@@ -108,8 +108,9 @@ class LikesAndLyricsDbTest {
         db.close()
         val again = open(name)
         val d2 = again.dao()
-        assertEquals(7, again.openHelper.readableDatabase.version)
-        assertEquals("[00:01.000]hi", d2.lyricsLookup("lrc:found")?.text)
+        assertEquals(8, again.openHelper.readableDatabase.version)
+        // 6 -> 7 drops the misses; 7 -> 8 (2.5.4) every kept online lyrics answer.
+        assertNull(d2.lyricsLookup("lrc:found"))
         assertNull(d2.lyricsLookup("lrc:miss"))
         assertEquals("url:https://x/y.jpg", d2.coverLookup("id:1"))
         assertNull(d2.coverLookup("id:2"))
@@ -119,6 +120,38 @@ class LikesAndLyricsDbTest {
         again.close()
         val third = open(name)
         assertEquals(false, third.dao().lyricsLookup("lrc:miss2")?.found)
+        third.close()
+    }
+
+    // 2.5.4: database 7 -> 8 drops every online lyrics answer kept by 2.5.3
+    // (found or not: some were another song's) and the cover misses, once.
+    // Found covers and the lyrics the user wrote stay.
+    @Test fun updateTo254ForgetsOnlineLyricsOnce() = runBlocking {
+        val name = "migrate-254-test.db"
+        context.getDatabasePath(name).delete()
+        val db = open(name)
+        val dao = db.dao()
+        dao.putLyricsLookup(LyricsLookupEntity("lrc:wrong", "Yo Poppinz", true, 1))
+        dao.putLyricsLookup(LyricsLookupEntity("lrc:miss", null, false, 2))
+        dao.putCoverLookup(CoverLookupEntity("id:1", "url:https://x/y.jpg", 3))
+        dao.putCoverLookup(CoverLookupEntity("id:2", "miss:1,1000,1", 4))
+        db.openHelper.writableDatabase.execSQL("INSERT OR REPLACE INTO lyrics VALUES (78, '[00:01.00]mine')")
+        // As a 2.5.3 database (version 7).
+        db.openHelper.writableDatabase.version = 7
+        db.close()
+        val again = open(name)
+        val d2 = again.dao()
+        assertEquals(8, again.openHelper.readableDatabase.version)
+        assertNull(d2.lyricsLookup("lrc:wrong"))
+        assertNull(d2.lyricsLookup("lrc:miss"))
+        assertEquals("url:https://x/y.jpg", d2.coverLookup("id:1"))
+        assertNull(d2.coverLookup("id:2"))
+        assertEquals("[00:01.00]mine", d2.lyrics(78))
+        // Opened again: answers found by 2.5.4 stay.
+        d2.putLyricsLookup(LyricsLookupEntity("lrc:new", "[00:01.000]x", true, 5))
+        again.close()
+        val third = open(name)
+        assertEquals("[00:01.000]x", third.dao().lyricsLookup("lrc:new")?.text)
         third.close()
     }
 }

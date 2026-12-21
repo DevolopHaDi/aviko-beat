@@ -177,16 +177,9 @@ val LocalMotion = staticCompositionLocalOf { MotionPrefs(false) }
 val LocalSettings = staticCompositionLocalOf { AppSettings() }
 
 @Composable
-fun NavaTheme(settings: AppSettings, content: @Composable () -> Unit) {
-    val dark = when (settings.theme) {
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-    }
+fun NavaTheme(settings: AppSettings, dark: Boolean = wantsDark(settings), content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val systemOff = remember {
-        runCatching { SysSettings.Global.getFloat(context.contentResolver, SysSettings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
-    }
+    val systemOff = remember { animationsOff(context) }
     val extra = if (dark) {
         Extra(
             true, Color(0xFF98989F), Color(0xFF1C1C1E), Color(0xFF2C2C2E), Color(0x26FFFFFF), Color(0xF21C1C1E),
@@ -217,6 +210,18 @@ fun NavaTheme(settings: AppSettings, content: @Composable () -> Unit) {
 
 val muted: Color
     @Composable @ReadOnlyComposable get() = LocalExtra.current.muted
+
+// The theme the settings (and, for "follow the phone", the phone) ask for.
+@Composable
+fun wantsDark(settings: AppSettings): Boolean = when (settings.theme) {
+    ThemeMode.DARK -> true
+    ThemeMode.LIGHT -> false
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+}
+
+// The phone's animations are off (developer options or accessibility).
+fun animationsOff(context: android.content.Context): Boolean =
+    runCatching { SysSettings.Global.getFloat(context.contentResolver, SysSettings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
 
 // A light tap, when the user has not turned haptics off.
 @Composable

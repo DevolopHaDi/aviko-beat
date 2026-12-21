@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 2.5.2: what this build sends over the internet and to whom (Settings, privacy). -->
+<!-- What this build sends over the internet and to whom (Settings, About & privacy).
+     2.5.4: names no hosting provider. -->
 <resources>
-    <string name="about_network_body">اویکو بیت فقط برای این کارها به اینترنت وصل می‌شود: آهنگ‌های اویکو بیت، تنظیمات برنامه و خبر نسخهٔ تازه از سرور خودمان روی Cloudflare، jsDelivr و گیت‌هاب؛ کاور آهنگ‌های گوشی از iTunes، Deezer، MusicBrainz، Cover Art Archive، Spotify، wsrv.nl و سایت‌های موسیقی mytehranmusic، upmusics و melovaz؛ متن ترانه از LRCLIB (lrclib.net). برای کاور و متن ترانه فقط نام خواننده، نام آهنگ، آلبوم و مدت آهنگ فرستاده می‌شود، مستقیم یا از راه سرور خودمان. هیچ شناسه، حساب یا اطلاعات شخصی فرستاده نمی‌شود و هر دو جست‌وجو را می‌توانی در همین صفحه خاموش کنی.</string>
+    <string name="about_network_body">اویکو بیت فقط برای این کارها به اینترنت وصل می‌شود: آهنگ‌های اویکو بیت، تنظیمات برنامه و خبر نسخهٔ تازه از سرور خود برنامه؛ و کاور و متن ترانهٔ آهنگ‌های گوشی از پایگاه‌های اطلاعات موسیقی (مثل iTunes، Deezer، MusicBrainz، Spotify و LRCLIB) و چند سایت موسیقی ایرانی، مستقیم و از راه سرور خود برنامه. برای کاور و متن ترانه فقط نام خواننده، نام آهنگ، آلبوم و مدت آهنگ فرستاده می‌شود. هیچ شناسه، حساب یا اطلاعات شخصی فرستاده نمی‌شود و هر دو جست‌وجو را می‌توانی در تنظیمات، بخش کتابخانه، خاموش کنی.</string>
 </resources>

@@ -237,7 +237,10 @@ object LyricsPick {
     val order: Comparator<Picked> = compareByDescending<Picked> { it.level }.thenBy { it.diff }.thenBy { it.source }
 
     fun best(song: Song, candidates: List<LyricsCandidate>, tags: SongTags.Clean = LyricsQuery.tags(song)): Picked? =
-        candidates.filter { !it.instrumental && LyricsMatch.accepts(song, it, tags) }.mapNotNull { lyricsOf(it, song) }.sortedWith(order).firstOrNull()
+        candidates.filter { !it.instrumental && LyricsMatch.accepts(song, it, tags) }.mapNotNull { lyricsOf(it, song) }
+            // 2.5.4: never lyrics in another language than the song (LyricsLanguage).
+            .filter { LyricsLanguage.fits(song.title, song.artist, tags, LyricsLanguage.textOf(it.lyrics)) }
+            .sortedWith(order).firstOrNull()
 }
 
 // Leading lines that only repeat the artist or the title ("Adele - Hello",

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 2.5.2: what this build sends over the internet and to whom (Settings, privacy). -->
+<!-- What this build sends over the internet and to whom (Settings, About & privacy).
+     2.5.4: names no hosting provider. -->
 <resources>
-    <string name="about_network_body">This version works fully without the internet. When you are online it connects only to find covers and lyrics for the songs on your phone: covers from iTunes, Deezer, MusicBrainz, Cover Art Archive, Spotify, wsrv.nl and a few Iranian music sites; lyrics from LRCLIB (lrclib.net). Only the artist, song title, album and length are sent, directly or through our own server on Cloudflare. No ID, account or personal data is sent, and you can turn both lookups off on this screen.</string>
+    <string name="about_network_body">This version works fully without the internet. When you are online it connects only to find covers and lyrics for the songs on your phone: to music databases (such as iTunes, Deezer, MusicBrainz, Spotify and LRCLIB) and a few Iranian music sites, directly and through the app\'s own server. Only the artist, song title, album and length are sent. No ID, account or personal data is sent, and you can turn both lookups off in Settings, under Library.</string>
 </resources>

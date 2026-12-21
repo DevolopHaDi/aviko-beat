@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 2.5.2: what this build sends over the internet and to whom (Settings, privacy). -->
+<!-- What this build sends over the internet and to whom (Settings, About & privacy).
+     2.5.4: names no hosting provider. -->
 <resources>
-    <string name="about_network_body">Aviko Beat goes online only for this: Aviko Beat songs, app settings and update news from our own server on Cloudflare, jsDelivr and GitHub; covers for the songs on your phone from iTunes, Deezer, MusicBrainz, Cover Art Archive, Spotify, wsrv.nl and the music sites mytehranmusic, upmusics and melovaz; lyrics from LRCLIB (lrclib.net). For covers and lyrics only the artist, song title, album and length are sent, directly or through our own server. No ID, account or personal data is sent, and you can turn both lookups off on this screen.</string>
+    <string name="about_network_body">Aviko Beat goes online only for this: Aviko Beat songs, app settings and update news from the app\'s own server; and covers and lyrics for the songs on your phone from music databases (such as iTunes, Deezer, MusicBrainz, Spotify and LRCLIB) and a few Iranian music sites, directly and through the app\'s own server. For covers and lyrics only the artist, song title, album and length are sent. No ID, account or personal data is sent, and you can turn both lookups off in Settings, under Library.</string>
 </resources>

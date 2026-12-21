@@ -11,4 +11,4 @@ then `python3 scripts/store/frame_shots.py docs/myket/screenshots/raw docs/myket
 |---|---|---|
 | framed/01-home-mixes.png | raw/01-home-mixes.png | میکس‌های هر روز، از آهنگ‌های خودت |
 | framed/02-now-playing-up-next.png | raw/02b-now-playing-queue.png (raw/02-now-playing.png: full cover) | پخش ساده و روان |
-| framed/03-lock-player.png | raw/03-lock-player.png | کنترل از روی صفحهٔ قفل |
+| framed/03-lock-player.png | raw/03-lock-player.png | کنترل از روی صفحهٔ قفل (2.5.4: do NOT upload; the lock screen player was removed, its shot test too. Remove this screenshot from the Myket listing.) |

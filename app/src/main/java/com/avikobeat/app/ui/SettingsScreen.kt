@@ -9,11 +9,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -155,10 +161,24 @@ private fun <T> PickSheet(title: String, options: List<Option<T>>, selected: T, 
             Text(title, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
             options.forEach { o ->
                 val isOn = o.value == selected
+                // Where the finger touched the choice, on the screen: the theme
+                // reveal grows from there (ThemeReveal); the row's middle when
+                // it was chosen without a touch (keyboard, TalkBack).
+                var coords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+                var down by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        .onGloballyPositioned { coords = it }
+                        .pointerInput(Unit) {
+                            awaitEachGesture { down = awaitFirstDown(requireUnconsumed = false).position }
+                        }
                         .selectable(isOn, role = androidx.compose.ui.semantics.Role.RadioButton) {
                             haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            coords?.takeIf { it.isAttached }?.let { c ->
+                                val local = down ?: androidx.compose.ui.geometry.Offset(c.size.width / 2f, c.size.height / 2f)
+                                ThemeReveal.noteTap(c.positionOnScreen() + local)
+                            }
+                            down = null
                             if (!isOn) onPick(o.value)
                             scope.launch { state.hide() }.invokeOnCompletion { onDismiss() }
                         }
@@ -312,7 +332,11 @@ fun SettingsScreen(vm: MainViewModel) {
                     Option(ThemeMode.SYSTEM, stringResource(R.string.theme_system)),
                 ),
                 s.theme,
-            ) { v -> Settings.update { it.copy(theme = v) } }
+            ) { v ->
+                // From the tapped choice; "follow the phone" from the middle.
+                ThemeReveal.requestFromApp(fromCenter = v == ThemeMode.SYSTEM)
+                Settings.update { it.copy(theme = v) }
+            }
             Divider()
             PickRow(
                 Ic.language, Blue, stringResource(R.string.settings_language), null,
@@ -340,27 +364,6 @@ fun SettingsScreen(vm: MainViewModel) {
             ) { sec -> Settings.update { it.copy(crossfadeSec = sec) } }
             Divider()
             ActionRow(Ic.equalizer, Orange, stringResource(R.string.player_equalizer), stringResource(R.string.settings_equalizer_sub)) { vm.nav.push(Screen.Equalizer) }
-            Divider()
-            OnOffRow(Ic.lock, Violet, stringResource(R.string.settings_lock_player), stringResource(R.string.settings_lock_player_sub), s.lockScreenPlayer) { v -> Settings.update { it.copy(lockScreenPlayer = v) } }
-            // Why the phone may keep the player away (notifications off, the
-            // full-screen permission, the player's channel lowered, lock screen
-            // notifications hidden), each with the system screen that fixes
-            // it. Read again each time Settings comes back.
-            var lockIssues by remember { mutableStateOf(com.avikobeat.app.playback.LockScreenLauncher.issues(context)) }
-            androidx.lifecycle.compose.LifecycleResumeEffect(s.lockScreenPlayer) {
-                lockIssues = com.avikobeat.app.playback.LockScreenLauncher.issues(context)
-                onPauseOrDispose { }
-            }
-            if (s.lockScreenPlayer && lockIssues.isNotEmpty()) {
-                LockPlayerDiagnostics(lockIssues) { issue -> com.avikobeat.app.playback.LockScreenLauncher.openSettings(context, issue) }
-            }
-            // How fast it showed the last time the screen turned on (on the phone only).
-            var timing by remember { mutableStateOf(com.avikobeat.app.playback.LockTiming.last(context)) }
-            androidx.lifecycle.compose.LifecycleResumeEffect(s.lockScreenPlayer) {
-                timing = com.avikobeat.app.playback.LockTiming.last(context)
-                onPauseOrDispose { }
-            }
-            if (s.lockScreenPlayer) timing?.let { LockTimingRow(it) }
         }
 
         Group(stringResource(R.string.settings_library), stringResource(R.string.settings_sub_library)) {
@@ -421,14 +424,10 @@ fun SettingsScreen(vm: MainViewModel) {
             CatalogRefreshRow(catalog) { Nava.catalog.refresh(force = true) }
         }
 
+        // 2.5.4: one row for the app, its privacy and what goes over the
+        // internet (one sheet, AboutSheet), then the contact row.
         Group(stringResource(R.string.settings_about), null) {
-            InfoBlock(Ic.shield, stringResource(R.string.about_privacy), stringResource(R.string.about_privacy_body))
-            Divider()
-            // What goes over the internet and to whom (a privacy disclosure,
-            // not a credit; the lyrics view itself names no source).
-            InfoBlock(Ic.globe, stringResource(R.string.about_network), stringResource(R.string.about_network_body))
-            Divider()
-            ActionRow(Ic.info, Gray, stringResource(R.string.settings_about), null) { aboutOpen = true }
+            ActionRow(Ic.shield, Gray, stringResource(R.string.settings_about_privacy), null) { aboutOpen = true }
             if (com.avikobeat.app.Contact.EMAIL.isNotEmpty()) {
                 Divider()
                 ContactRow { runCatching { context.startActivity(com.avikobeat.app.Contact.emailIntent()) }.onFailure { vm.toast(res.getString(R.string.contact_no_email_app)) } }
@@ -484,22 +483,44 @@ fun CatalogRefreshRow(ui: com.avikobeat.app.catalog.CatalogUi, onRefresh: () -> 
     }
 }
 
-// About: the app's name, a line on privacy and the version, small.
+// About & privacy (2.5.4: "Privacy", "About Aviko Beat" and the "Internet"
+// block of Settings in one sheet): the app's name and version, then a
+// section on privacy and a section on what goes over the internet. Scrolls
+// when the text is longer than the screen (large fonts, small phones).
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun AboutSheet(onDismiss: () -> Unit) {
+internal fun AboutSheet(onDismiss: () -> Unit) {
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0) },
     ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 20.dp)) {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.about_privacy_body), style = MaterialTheme.typography.bodyMedium, color = muted)
-            Spacer(Modifier.height(16.dp))
-            Text(stringResource(R.string.about_version, localDigits(BuildConfig.VERSION_NAME)), style = MaterialTheme.typography.labelSmall, color = muted)
+        AboutContent(Modifier.navigationBarsPadding())
+    }
+}
+
+@Composable
+internal fun AboutContent(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 20.dp).testTag("aboutPrivacy")) {
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.about_version, localDigits(BuildConfig.VERSION_NAME)), style = MaterialTheme.typography.labelSmall, color = muted)
+        AboutSection(Ic.shield, stringResource(R.string.about_privacy), stringResource(R.string.about_privacy_body))
+        // What goes over the internet and to whom (a privacy disclosure, not a
+        // credit; the lyrics view itself names no source).
+        AboutSection(Ic.globe, stringResource(R.string.about_network), stringResource(R.string.about_network_body))
+    }
+}
+
+@Composable
+private fun AboutSection(icon: Int, title: String, body: String) {
+    Row(Modifier.fillMaxWidth().padding(top = 20.dp)) {
+        IconTile(icon, Gray)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+            Spacer(Modifier.height(4.dp))
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = muted)
         }
     }
 }
@@ -559,18 +580,6 @@ internal fun smallEmoji(text: String, size: androidx.compose.ui.unit.TextUnit): 
 // Megabytes with one decimal, in the app's digits.
 private fun megabytes(bytes: Long): String =
     localDigits(String.format(java.util.Locale.US, "%.1f", bytes / (1024.0 * 1024.0)))
-
-@Composable
-private fun InfoBlock(icon: Int, title: String, body: String) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
-        IconTile(icon, Gray)
-        Spacer(Modifier.width(16.dp))
-        Column {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(body, style = MaterialTheme.typography.bodySmall, color = muted)
-        }
-    }
-}
 
 // The system equalizer: on/off, presets, one slider per band, bass boost.
 @Composable
