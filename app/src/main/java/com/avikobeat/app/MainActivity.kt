@@ -26,8 +26,7 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_PLAYER = "open_player"
-        // With EXTRA_OPEN_PLAYER: the player opens on its queue (the lock
-        // screen player's queue button, after the system unlock).
+        // With EXTRA_OPEN_PLAYER: the player opens on its queue.
         const val EXTRA_OPEN_QUEUE = "open_queue"
     }
 
@@ -53,7 +52,14 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         setContent {
             val settings by Settings.flow.collectAsState()
-            NavaTheme(settings) {
+            val animationsOff = androidx.compose.runtime.remember { com.avikobeat.app.ui.animationsOff(this) }
+            // 2.5.4: light/dark changes reveal the new theme from the tap (ThemeReveal).
+            com.avikobeat.app.ui.ThemeRevealHost(
+                wantDark = com.avikobeat.app.ui.wantsDark(settings),
+                reduceMotion = settings.reduceMotion || animationsOff,
+                onScreen = { lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) },
+            ) { dark ->
+            NavaTheme(settings, dark) {
                 if (!settings.onboarded) {
                     Onboarding {
                         Settings.update { it.copy(onboarded = true) }
@@ -69,6 +75,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+            }
             }
         }
     }

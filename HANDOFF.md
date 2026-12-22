@@ -1,3 +1,93 @@
+# 2.5.4 handoff (channel tags and the wrong "Benji" lyrics; About & privacy; no lock screen player; theme reveal)
+
+Version 2.5.4 / versionCode 21. Same repo, key, cert and push method as 2.5.3 below.
+
+## Owner requests (22 Dec 2026)
+- Settings: "Privacy", "About Aviko Beat" and the "Internet" block merged into ONE sheet, one row
+  «درباره و حریم خصوصی» / "About & privacy" (string settings_about_privacy). Footer heart unchanged.
+- Internet text (about_network_body, per flavor): no hosting provider (no Cloudflare, workers.dev,
+  jsDelivr, GitHub): music databases directly and through the app's own server; only artist, title,
+  album, length; can be turned off. Test AboutPrivacyTest.noHostingProviderInUserText (strings + notes).
+- Lock screen player removed (LockScreenActivity, playback/LockScreen.kt, ui/LockPlayer.kt,
+  ui/LockPlayerDiagnostics.kt, Theme.Nava.Lock, its setting, strings and tests).
+  USE_FULL_SCREEN_INTENT removed from the manifest with tools:node="remove" (supersedes "Keep
+  USE_FULL_SCREEN_INTENT"); ci.yml and release.yml fail if any APK asks for it. The MediaSession
+  notification (lock screen controls, cover, heart, repeat: LockScreenMedia, PublicNotificationProvider)
+  is unchanged. Settings.forgetLockPlayer runs once (pref flag lockPlayerForgotten): drops the
+  lockScreenPlayer pref and its userSet mark, the lock_timing prefs and the lock_player_launch /
+  lock_player notification channels. RemoteConfig no longer accepts a lockScreenPlayer default.
+  Test NoLockPlayerTest.
+- Theme reveal (ui/ThemeReveal.kt, ThemeRevealHost in MainActivity around NavaTheme): the old frame
+  is captured once from the GraphicsLayer the app is drawn into, the tree recomposes once with the
+  new colors, and each frame only redraws the old bitmap with a growing circle cut out (ClipOp.Difference),
+  450 ms, CubicBezier(0.2, 0, 0, 1). Origin: the tap on the theme choice (PickSheet records each
+  touch on screen, ThemeReveal.noteTap; keyboard/TalkBack: the row's middle). "Follow the phone"
+  picked in the app and phone-driven changes while resumed: from the middle; not resumed: instant.
+  Reduced motion (app setting or animator scale 0): instant. NavaTheme(settings, dark) takes the dark
+  flag from the host. Test ThemeRevealTest (origin math, cover radius, modes, reduced-motion path).
+  Not checked on a real A04: smoothness of the reveal.
+
+## Owner report: real tags, no covers, one WRONG lyrics (22 Dec 2026)
+Tags (title | artist): 1 "Melatonin" | "XWHISKY & Pidar"; 2 "Dastan (Canceled Version) LEAKED" |
+"Hiphopologist Ft Poori"; 3 "Benji Ft Koorosh - \"Bade To\" OFFICIAL AUDIO | بنجی فیت کوروش - بعد تو" |
+"Radio Javan" (showed English lyrics of another song); 4 "TM BAX-LALEH (OFFICIAL VIDEO) www.tmbax.dk" |
+"TM BAX"; 5 "Hassan Shamaeezadeh Zendeh Bad Eshgh | حسن شماعی زاده زنده باد عشق" |
+"Hassan Shamaizadeh Official Channel"; 6 "Zendegi Hamine | Arta & Koorosh & Arman Miladi ( Acoustic)" | "debabaaa@".
+
+Why 3 got wrong lyrics (2.5.3, reproduced with the real LRCLIB answer): SongTags.clean added the whole
+title cleaned as a second title ("Love - Hate" rule, because "Radio Javan" did not match "Benji" in the
+title); cleanTitle's feat rule cut everything after "Ft", so that title was "Benji". OnlineLyrics then
+asked LRCLIB /api/search?q=Benji (freeTextUrls, titles.take(2)); CoverMatch.matchSong found the title
+equal, no artist overlap, but artistTagDoubtful (uploader rule) let an exact title with both lengths
+within 3 s through. Every LRCLIB song named "Benji" within 3 s of the file was accepted; the English one
+is Kraff Gad "Benji" (237 s, ids 10566491 / 31825068). Fixed three ways: the extra whole-title spelling
+is only kept when it still has its dash and is never one of our artists; the uploader rule only counts
+the main title and never a title that is an artist's name; channels are no artist at all (so no uploader
+rule here). Plus LyricsLanguage (below).
+
+## What changed (tags)
+- SongTags.isChannel / channelStem: Radio Javan, RJ, a few outlets, names ending in Official Channel,
+  Official Music, Official, Music, TV, Channel, Records, VEVO, anything with @, an address or domain:
+  no artist. "X Official Channel" still gives X as a hint to find the artist in front of the title.
+- Title parts split at "|" (and a Persian copy in brackets as before); each part: "Artist - Title",
+  glued "Artist-Title" when the left side is a known artist, or a known artist's name in front without a
+  dash (Finglish/Persian skeleton). A part that only lists artists ("Arta & Koorosh & Arman Miladi
+  ( Acoustic)") gives the artists. A version note anywhere in the title ("( Acoustic)") goes on every
+  title asked with. Quotes, unbracketed OFFICIAL AUDIO/VIDEO, LEAKED, www. addresses and more TLDs (.dk)
+  are dropped. Persian "فیت"/"فت" split artists. Finglish spellings fold through Translit's skeleton
+  ("Shamaeezadeh" = "Shamaizadeh", "Koorosh" = "Kourosh"); the title must still match.
+- Their side: SongTags.theirTitle drops their own artist in front of their title ("TM BAX-LALEH (OFFICIAL
+  VIDEO) www.tmbax.dk" by TM BAX = "LALEH").
+- Versions (CoverMatch.versionsIn): "Version" next to another version word adds nothing ("Acoustic
+  Version" = "Acoustic"); leaked / canceled / unreleased versions are one kind ("Canceled Version" =
+  "Lekead Version"); never the original for a version or the reverse (covers and lyrics alike).
+- lyrics/LyricsLanguage.kt: a Persian song (Persian letters in the tags, a Persian outlet as uploader,
+  common Finglish words in the title) never takes lyrics whose Latin words are >= 10 % common Western
+  function words (English, French, Spanish, Italian, German, Portuguese, Turkish; Finglish-colliding
+  words left out; Finglish lyrics measured ~0 %, Kraff Gad 12 %, English 40-55 %); no song takes lyrics
+  mostly in a script its tags never use. Used in LyricsPick.best.
+- db 7 -> 8 (ForgetOnlineLyrics): deletes every lyrics_lookups row (online answers only; user lyrics are
+  in table lyrics, file/.lrc lyrics are never cached there) and cover_lookups "miss:%" once.
+- Tests: lyrics/RealTags254Test (the six tag sets with real LRCLIB q-search and Deezer answers saved
+  22 Dec in fixtures/lyrics/lrclib_q_{melatonin,hiphopologist_dastan,bade_to,benji,tm_bax_laleh,
+  shamaizadeh_zendeh_bad_eshgh,zendegi_hamine}.json and fixtures/deezer_*.json; theBadBenjiAnswerIsRejected),
+  db migration test updateTo254ForgetsOnlineLyricsOnce, VersionTest 2.5.4 / 21.
+
+## Live check from the sandbox (22 Dec 2026, LRCLIB / Deezer / iTunes)
+1 Melatonin: cover (Deezer XWHISKY "Melatonin", 246 s); no lyrics online. 2 Dastan (Canceled Version):
+synced lyrics (LRCLIB Hiphopologist & Poori "Dastan (Lekead Version)", 314 s); no cover (only the released
+"Dastan"). 3 Bade To: nothing online (no LRCLIB, Deezer or iTunes entry for Benji / Koorosh "Bade To"); shows
+nothing. 4 TM BAX Laleh: plain lyrics (LRCLIB, 247 s); no cover. 5 Zendeh Bad Eshgh: cover (Deezer and
+iTunes, 321 s); no lyrics. 6 Zendegi Hamine (Acoustic): synced lyrics of the acoustic version (LRCLIB,
+203-204 s); no cover (Deezer / iTunes have only the original and the Trap Version).
+All with the file length within 3 s of the source's; the real files' lengths are not known here. If 1 still
+shows no cover on the phone, its file is likely more than 3 s longer or shorter than Deezer's 246 s.
+
+## Not verified
+- Not on a real phone and not from Iran: the reveal's smoothness on an A04, the lookups through the
+  Worker from Iranian networks, the real files' lengths.
+- Myket listing: screenshot 03 (lock player) must be removed from the store page (docs/myket/screenshots/README.md).
+
 # 2.5.3 handoff (real download-site tags: covers and lyrics; lyrics direction per line)
 
 Version 2.5.3 / versionCode 20. Same repo, key, cert and push method as 2.5.2 below.

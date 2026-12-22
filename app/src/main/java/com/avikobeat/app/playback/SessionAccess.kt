@@ -11,7 +11,7 @@ import androidx.media3.session.MediaSession
 // from super.onConnect(). In Media3 1.11 that default is only a "not
 // implemented" marker: accepted, but with no session commands and no player
 // commands. Built again without the marker, it became the real answer, so
-// every controller (the app's own, the lock screen player, the notification)
+// every controller (the app's own, the lock screen controls, the notification)
 // connected without play, prepare or set items, and Media3 dropped those
 // calls with only a log line: tapping a song did nothing.
 //

@@ -89,7 +89,9 @@ object CoverMatch {
     // the title itself names a different artist (an uploader in the artist tag).
     fun matchSong(tags: SongTags.Clean, durationSec: Int, theirArtist: String, theirTitle: String, theirDurationSec: Int): Double {
         if (tags.titles.isEmpty() || theirTitle.isBlank()) return 0.0
-        val theirClean = SongTags.cleanTitle(theirTitle).ifEmpty { theirTitle }
+        // 2.5.4: their own artist in front of their title is not part of it
+        // ("TM BAX-LALEH (OFFICIAL VIDEO) www.tmbax.dk" by TM BAX is "LALEH").
+        val theirClean = SongTags.theirTitle(theirTitle, theirArtist)
         if (versionsIn(versionKey(theirTitle)) != versionsIn(versionKey(tags.title))) return 0.0
         val d = durationBonus(durationSec, theirDurationSec) ?: return 0.0
         val theirBase = baseTitle(theirClean)
@@ -99,8 +101,13 @@ object CoverMatch {
                 if (theirArtist.isNotBlank() && SongTags.artistsOverlap(tags.artists, theirArtist)) return 2.0 + d
                 // The artist tag is likely the uploader (the title names another
                 // artist): the exact cleaned title with both lengths known and
-                // within 3 s is enough (the LRCLIB ?q=<title> retry).
-                return if (tags.artistTagDoubtful && d > 0.0 && baseTitle(tags.title).replace(" ", "").length >= 4) 1.0 + d else 0.0
+                // within 3 s is enough (the LRCLIB ?q=<title> retry). Only the
+                // main title counts here, never another spelling of it, and
+                // never a title that is one of our artists' names (2.5.3 took
+                // LRCLIB's songs named "Benji" for "Benji Ft Koorosh - Bade To").
+                val mainOk = sameTitle(baseTitle(tags.title), theirBase) &&
+                    tags.artists.none { a -> sameTitle(TextNorm.searchKey(a), theirBase) }
+                return if (tags.artistTagDoubtful && mainOk && d > 0.0 && baseTitle(tags.title).replace(" ", "").length >= 4) 1.0 + d else 0.0
             }
             return if (d > 0.0 && baseTitle(tags.title).replace(" ", "").length >= 4) 1.0 + d else 0.0
         }
@@ -122,10 +129,20 @@ object CoverMatch {
         else -> null
     }
 
-    private fun versionsIn(key: String): Set<String> {
+    // 2.5.4: "Version" next to another version word adds nothing ("Acoustic
+    // Version" = "Acoustic"), and a leaked, canceled or unreleased version is
+    // one kind ("Canceled Version" = "Lekead Version"), never the released song.
+    private val unreleasedWords = listOf("leaked", "lekead", "leak", "canceled", "cancelled", "unreleased")
+
+    fun versionsIn(key: String): Set<String> {
         val padded = " $key "
-        return versionWords.filter { padded.contains(" $it ") }.toSet()
+        val out = versionWords.filter { padded.contains(" $it ") }.toMutableSet()
+        if ("version" in out && unreleasedWords.any { padded.contains(" $it ") }) out += "unreleased"
+        if (out.size > 1) out -= "version"
+        return out
     }
+
+    fun versionsOf(title: String): Set<String> = versionsIn(versionKey(title))
 
     // "Song (feat. X) [Remastered]" -> "song". A version note in brackets is
     // kept out of the name here but still checked by versionsIn.

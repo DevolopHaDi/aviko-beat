@@ -211,7 +211,7 @@ object RemoteConfigJson {
     fun defaultValue(key: String, v: Any?): Any? = when (key) {
         "theme" -> (v as? String)?.takeIf { it in setOf("DARK", "LIGHT", "SYSTEM") }
         "language" -> (v as? String)?.takeIf { it in setOf("FA", "EN", "SYSTEM") }
-        "artColors", "haptics", "onlineCovers", "lyricsOnline", "reduceMotion", "lockScreenPlayer" -> v as? Boolean
+        "artColors", "haptics", "onlineCovers", "lyricsOnline", "reduceMotion" -> v as? Boolean
         "crossfadeSec" -> (v as? Int)?.takeIf { it in 0..12 }
         "minDurationSec" -> (v as? Int)?.takeIf { it in 0..120 }
         else -> null

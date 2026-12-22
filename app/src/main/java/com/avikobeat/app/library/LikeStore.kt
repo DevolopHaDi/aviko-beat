@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
 // Likes outside the app's screens (the heart in the notification and on the
-// lock screen player), straight from the database. The app's own heart goes
+// lock screen controls), straight from the database. The app's own heart goes
 // through MainViewModel, which also sees these changes from the database.
 object LikeStore {
     fun keys(dao: MusicDao): Flow<Set<String>> =

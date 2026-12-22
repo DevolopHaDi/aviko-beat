@@ -38,8 +38,6 @@ data class AppSettings(
     // recently shown go first.
     // 1.5.3: 150 MB (was 200); liked and recent songs' covers always stay.
     val coverCacheMb: Int = COVER_CACHE_DEFAULT_MB,
-    // The big player over the lock screen while a song plays (1.5.3).
-    val lockScreenPlayer: Boolean = true,
 )
 
 const val COVER_CACHE_DEFAULT_MB = 150
@@ -60,6 +58,7 @@ object Settings {
     fun init(context: Context) {
         if (::prefs.isInitialized) return
         prefs = context.applicationContext.getSharedPreferences("nava", Context.MODE_PRIVATE)
+        forgetLockPlayer(context.applicationContext)
         state.value = read()
     }
 
@@ -79,7 +78,6 @@ object Settings {
         lyricsOnline = prefs.getBoolean("lyricsOnline", true),
         reduceMotion = prefs.getBoolean("reduceMotion", false),
         coverCacheMb = coverCacheMb(prefs.getInt("coverCacheMb", COVER_CACHE_DEFAULT_MB), "coverCacheMb" in prefs.getStringSet("userSet", emptySet()).orEmpty()),
-        lockScreenPlayer = prefs.getBoolean("lockScreenPlayer", true),
     )
 
     private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
@@ -110,7 +108,6 @@ object Settings {
                 "onlineCovers" -> (v as? Boolean)?.let { s.copy(onlineCovers = it) } ?: s
                 "lyricsOnline" -> (v as? Boolean)?.let { s.copy(lyricsOnline = it) } ?: s
                 "reduceMotion" -> (v as? Boolean)?.let { s.copy(reduceMotion = it) } ?: s
-                "lockScreenPlayer" -> (v as? Boolean)?.let { s.copy(lockScreenPlayer = it) } ?: s
                 "crossfadeSec" -> (v as? Int)?.let { s.copy(crossfadeSec = it) } ?: s
                 "minDurationSec" -> (v as? Int)?.let { s.copy(minDurationSec = it) } ?: s
                 else -> s
@@ -127,7 +124,6 @@ object Settings {
         if (a.onlineCovers != b.onlineCovers) add("onlineCovers")
         if (a.lyricsOnline != b.lyricsOnline) add("lyricsOnline")
         if (a.reduceMotion != b.reduceMotion) add("reduceMotion")
-        if (a.lockScreenPlayer != b.lockScreenPlayer) add("lockScreenPlayer")
         if (a.coverCacheMb != b.coverCacheMb) add("coverCacheMb")
         if (a.crossfadeSec != b.crossfadeSec) add("crossfadeSec")
         if (a.minDurationSec != b.minDurationSec) add("minDurationSec")
@@ -151,8 +147,29 @@ object Settings {
             .putBoolean("lyricsOnline", next.lyricsOnline)
             .putBoolean("reduceMotion", next.reduceMotion)
             .putInt("coverCacheMb", next.coverCacheMb)
-            .putBoolean("lockScreenPlayer", next.lockScreenPlayer)
             .apply()
+    }
+
+    // 2.5.4: the player over the lock screen is gone. What it left on the
+    // phone goes once: its setting (and its "chosen by the person" mark),
+    // its timing readings and its notification channels. The media
+    // notification's own channel and lock screen controls are not touched.
+    const val LOCK_PLAYER_CHANNELS_FORGOTTEN = "lockPlayerForgotten"
+    val lockPlayerChannels = listOf("lock_player_launch", "lock_player")
+
+    internal fun forgetLockPlayer(context: Context, prefs: SharedPreferences = this.prefs) {
+        if (prefs.getBoolean(LOCK_PLAYER_CHANNELS_FORGOTTEN, false)) return
+        val userSet = prefs.getStringSet("userSet", emptySet()).orEmpty()
+        prefs.edit()
+            .remove("lockScreenPlayer")
+            .putStringSet("userSet", userSet - "lockScreenPlayer")
+            .putBoolean(LOCK_PLAYER_CHANNELS_FORGOTTEN, true)
+            .apply()
+        runCatching { context.getSharedPreferences("lock_timing", Context.MODE_PRIVATE).edit().clear().apply() }
+        if (android.os.Build.VERSION.SDK_INT >= 26) runCatching {
+            val nm = context.getSystemService(android.app.NotificationManager::class.java)
+            lockPlayerChannels.forEach { id -> if (nm?.getNotificationChannel(id) != null) nm.deleteNotificationChannel(id) }
+        }
     }
 
     // The saved queue is written often; it lives outside AppSettings.
