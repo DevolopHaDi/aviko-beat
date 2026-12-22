@@ -8,9 +8,9 @@ import org.junit.Test
 // new release key; never changes again).
 class VersionTest {
     @Test fun version254() {
-        assertEquals("2.5.4", BuildConfig.VERSION_NAME)
-        assertEquals(21, BuildConfig.VERSION_CODE)
-        assertEquals("۲.۵.۴", footerVersion(BuildConfig.VERSION_NAME, persian = true))
+        assertEquals("2.5.5", BuildConfig.VERSION_NAME)
+        assertEquals(22, BuildConfig.VERSION_CODE)
+        assertEquals("۲.۵.۵", footerVersion(BuildConfig.VERSION_NAME, persian = true))
     }
 
     @Test fun packageUnchanged() {

@@ -1,3 +1,25 @@
+# 2.5.5 handoff (lock screen player back; only the timing row removed)
+
+Version 2.5.5 / versionCode 22. Same repo, key, cert and push method as 2.5.4 below.
+
+## Owner correction (22 Dec 2026)
+"Why did you remove the lock screen player? I only asked to remove the text of how long it took to show."
+- The lock screen player of 2.5.3 is restored as it was in 192a22e: LockScreenActivity, playback/LockScreen.kt,
+  ui/LockPlayer.kt, ui/LockPlayerDiagnostics.kt, Theme.Nava.Lock (values and values-v31), the manifest entry and
+  USE_FULL_SCREEN_INTENT, PlaybackService hooks, Settings.lockScreenPlayer (default on) and its RemoteConfig default,
+  the Settings row and the issue rows (notifications, full-screen permission, channel, lock screen notifications),
+  strings, tests (LockInstantTest, LockLauncherFsiTest, LockScreenRulesTest, LockPlayerDiagnosticsTest,
+  LockPlayerShotTest) and the Myket store shot. NoLockPlayerTest and the ci.yml / release.yml "no
+  USE_FULL_SCREEN_INTENT" checks are removed.
+- Removed for good: the Settings row "آخرین بار: روشن شدن صفحه تا نمایش پخش‌کننده" / "Last time: screen on to player
+  shown" (LockTimingRow and strings lock_timing_title/_resident/_launched/_missed). LockTiming still records internally
+  (prefs lock_timing) but nothing shows it.
+- Settings.forgetLockPlayer (2.5.4) is gone. Phones that ran 2.5.4 lost their lockScreenPlayer choice once, so the
+  player comes back ON for them (default); the lockPlayerForgotten pref flag is left and ignored.
+- Everything else of 2.5.4 stays (tags, lyrics language check, About & privacy, theme reveal, db 8).
+- Myket: 2.5.4 was submitted for review on 22 Dec with a changelog saying the lock player was removed; listing shots
+  are in docs/myket/screenshots/listing-2.5.5/ (order: mixes, cover, playback, synced lyrics).
+
 # 2.5.4 handoff (channel tags and the wrong "Benji" lyrics; About & privacy; no lock screen player; theme reveal)
 
 Version 2.5.4 / versionCode 21. Same repo, key, cert and push method as 2.5.3 below.

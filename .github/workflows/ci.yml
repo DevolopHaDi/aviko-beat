@@ -75,8 +75,6 @@ jobs:
           # 2.5.2 (owner): the Myket build looks covers and lyrics up online, so it asks for INTERNET.
           grep -q "android.permission.INTERNET" <<< "$badging" || { echo "::error::the Myket build has no INTERNET (needed for covers and lyrics)"; exit 1; }
           if grep -q "android.permission.RECEIVE_BOOT_COMPLETED" <<< "$badging"; then echo "::error::the Myket build asks for RECEIVE_BOOT_COMPLETED"; exit 1; fi
-          # 2.5.4: no player over the lock screen, so no full-screen intent.
-          if grep -q "android.permission.USE_FULL_SCREEN_INTENT" <<< "$badging"; then echo "::error::the Myket build asks for USE_FULL_SCREEN_INTENT"; exit 1; fi
           sig=$("${BT}apksigner" verify --min-sdk-version 24 -v "$f") || { echo "::error::the Myket APK signature does not verify"; exit 1; }
           grep -E "Verifies|Verified using v[23] " <<< "$sig"
       - name: Upload Myket APK

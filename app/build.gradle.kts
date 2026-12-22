@@ -7,8 +7,8 @@ plugins {
     id("io.github.takahirom.roborazzi")
 }
 
-val appVersionName = "2.5.4"
-val appVersionCode = 21
+val appVersionName = "2.5.5"
+val appVersionCode = 22
 
 // Release key from the environment only (see .github/workflows/release.yml).
 // Without it a release build is left unsigned; there is no fallback key.

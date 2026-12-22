@@ -270,6 +270,16 @@
     <string name="search_recent_remove">Remove from recent searches</string>
     <string name="search_artists">Artists</string>
     <string name="search_songs">Songs</string>
+    <string name="lock_player_channel">Lock screen player</string>
+    <string name="lock_player_title">Now playing</string>
+    <string name="lock_player_dismiss_hint">Swipe up to close</string>
+    <string name="settings_lock_player">Lock screen player</string>
+    <string name="settings_lock_player_sub">While a song plays, or was paused a little earlier, on a locked phone, the big player shows when the screen turns on</string>
+    <string name="lock_issue_open">Open phone settings</string>
+    <string name="lock_issue_notifications">The app\'s notifications are off, so the player can not show on the lock screen</string>
+    <string name="lock_issue_full_screen">Full-screen display is not allowed. On Android 14 and later the player can not open on the lock screen without it</string>
+    <string name="lock_issue_channel">The «Lock screen player» notification is off or may not show as a pop-up</string>
+    <string name="lock_issue_lock_screen">Notifications are hidden on the lock screen, so the player may not show</string>
     <string name="mix_daily">Daily Mix %1$s</string>
     <string name="mix_on_repeat">On Repeat</string>
     <string name="mix_most_played">Most Played</string>

@@ -364,6 +364,21 @@ fun SettingsScreen(vm: MainViewModel) {
             ) { sec -> Settings.update { it.copy(crossfadeSec = sec) } }
             Divider()
             ActionRow(Ic.equalizer, Orange, stringResource(R.string.player_equalizer), stringResource(R.string.settings_equalizer_sub)) { vm.nav.push(Screen.Equalizer) }
+            Divider()
+            OnOffRow(Ic.lock, Violet, stringResource(R.string.settings_lock_player), stringResource(R.string.settings_lock_player_sub), s.lockScreenPlayer) { v -> Settings.update { it.copy(lockScreenPlayer = v) } }
+            // Why the phone may keep the player away (notifications off, the
+            // full-screen permission, the player's channel lowered, lock screen
+            // notifications hidden), each with the system screen that fixes
+            // it. Read again each time Settings comes back. (2.5.5: the
+            // "screen on to player" timing row is gone; owner.)
+            var lockIssues by remember { mutableStateOf(com.avikobeat.app.playback.LockScreenLauncher.issues(context)) }
+            androidx.lifecycle.compose.LifecycleResumeEffect(s.lockScreenPlayer) {
+                lockIssues = com.avikobeat.app.playback.LockScreenLauncher.issues(context)
+                onPauseOrDispose { }
+            }
+            if (s.lockScreenPlayer && lockIssues.isNotEmpty()) {
+                LockPlayerDiagnostics(lockIssues) { issue -> com.avikobeat.app.playback.LockScreenLauncher.openSettings(context, issue) }
+            }
         }
 
         Group(stringResource(R.string.settings_library), stringResource(R.string.settings_sub_library)) {
