@@ -88,6 +88,20 @@ shows no cover on the phone, its file is likely more than 3 s longer or shorter 
   Worker from Iranian networks, the real files' lengths.
 - Myket listing: screenshot 03 (lock player) must be removed from the store page (docs/myket/screenshots/README.md).
 
+## Released 2.5.4
+
+- PR #1 (wip-2.5.4) merged by fast-forward: main = 44dd7019b1c6af413797fde65feb86fa1dccd4de. wip-2.5.4-handoff (2ad86fd) has
+  the same tree as wip-2.5.4 (nothing to bring over; its CI 50930950974 unit-test failure was on identical code).
+- CI 50928710629 (6bb21b4, red, ThemeRevealTest frame stepping; fixed in 44dd701), CI 50929309538 (wip-2.5.4), 50933265898 (PR)
+  and 50933297725 (main) green; Release dry run 50933252609 green.
+- Tag v2.5.4 (annotated, tag object cce31b6472c82a174ecb5a783355f53a1a6bb5aa) on main 44dd701, released 2026-12-22.
+  Release build 51001613570 green (unit tests, cert check f7ce4378...1961, v2+v3, no USE_FULL_SCREEN_INTENT in any APK).
+  Release https://github.com/DevolopHaDi/aviko-beat/releases/tag/v2.5.4 (Latest).
+- Assets: arm64-v8a 3011597 B, armeabi-v7a 3007089 B, universal 3107469 B, myket 3140697 B, SHA256SUMS 410 B (checked).
+- catalog/app-config.json on main: serial 22, latestVersionName 2.5.4, latestVersionCode 21, apkUrl = v2.5.4 universal APK;
+  minVersionCode (10) and kill switch unchanged.
+- NOT DONE: Worker KV copy (still blocked as in 2.5.3); Myket upload and removing screenshot 03 from the Myket page (owner).
+
 # 2.5.3 handoff (real download-site tags: covers and lyrics; lyrics direction per line)
 
 Version 2.5.3 / versionCode 20. Same repo, key, cert and push method as 2.5.2 below.
