@@ -20,6 +20,18 @@ Version 2.5.5 / versionCode 22. Same repo, key, cert and push method as 2.5.4 be
 - Myket: 2.5.4 was submitted for review on 22 Dec with a changelog saying the lock player was removed; listing shots
   are in docs/myket/screenshots/listing-2.5.5/ (order: mixes, cover, playback, synced lyrics).
 
+## Released 2.5.5
+
+- PR #2 (wip-2.5.5) merged by fast-forward: main = 8d97f6e9c5c7d73883ea5cec6997204eef2681cc. CI 51007992409 green
+  (macrobenchmark "no renderthread slices" once, green on rerun of the failed job).
+- Tag v2.5.5 (annotated, tag object 68cc0d63f409c72d94af41896cf5a976fb5dee37) on 8d97f6e, released 2026-12-22.
+  Release build 51013406602 green (cert check f7ce4378...1961). Release https://github.com/DevolopHaDi/aviko-beat/releases/tag/v2.5.5 (Latest).
+- Assets: arm64-v8a 3033191 B, armeabi-v7a 3028683 B, universal 3129063 B, myket 3162283 B, SHA256SUMS 410 B
+  (checked); every APK asks for USE_FULL_SCREEN_INTENT again (lock screen player).
+- catalog/app-config.json: serial 23, latestVersionName 2.5.5, latestVersionCode 22, apkUrl v2.5.5 universal;
+  minVersionCode (10) and kill switch unchanged. Worker KV copy still not done (Cloudflare account, see 2.5.3).
+- Myket: 2.5.4 is in review (submitted 22 Dec). Upload Aviko-Beat-2.5.5-myket.apk once that review ends.
+
 # 2.5.4 handoff (channel tags and the wrong "Benji" lyrics; About & privacy; no lock screen player; theme reveal)
 
 Version 2.5.4 / versionCode 21. Same repo, key, cert and push method as 2.5.3 below.
